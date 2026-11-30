@@ -12,16 +12,18 @@ By leveraging the Crossref API, a Semantic AI Engine (Google Gemini), and advanc
 
 ## ✨ Core Features
 
-* **🧠 Semantic AI Engine & Custom Models:** Integrates with the Gemini 1.5 Flash API to look past metaphorical titles and extract the *actual* scientific variables. Choose from 6 different naming formats, including hybrid `snake_case` and institutional standards:
-  * *Standard:* `2024-DoeJ-artificial_intelligence_optimization.pdf`
-  * *Academic:* `2023_SmithAB_quantum-computing-models_V01Draft.pdf`
-  * *Report:* `20260821_project-alpha-development-report.pdf`
-* **🥷 Global PDF Interceptor:** Defeats third-party PDF hijackers (like the Google Scholar PDF Reader extension). It intercepts clicks in the browser's Capture Phase, ensuring silent, native background downloads without forcing you into a new viewer tab.
-* **🔗 URL DOI Extraction:** If page metadata is missing (e.g., on a search results page), the extension actively scans the clicked download URL for embedded DOIs to ensure accurate Crossref naming.
-* **🛡️ Smart Paywall Detection:** Advanced logic accurately identifies restrictive paywalls on major publisher sites (e.g., Wiley, Sage), preventing false-positive direct download buttons.
-* **🧠 Memory Shield V2:** Protects rich article metadata (like abstracts) from being overwritten when navigating to text-sparse PDF viewer pages.
-* **🔓 Crossref & Unpaywall Integration:** Prioritizes precise metadata retrieval and legal Open Access versions of academic articles.
-* **🎨 Typographic Brutalism UI:** A fully custom-designed, minimalist popup interface featuring a custom brutalist dropdown menu to keep your workflow clean and focused.
+* **📥 Direct Save where the page can produce the bytes:** the extension fetches the resolved PDF URL in the page's own context — same cookies, same `Referer` — and checks the status and content type *before* a byte is saved. Where it cannot act (paywalled, viewer-only, blocked), it names the site's own PDF button and the reason instead of a bare FAILED.
+* **🧠 Deterministic naming with an optional keyword block:** year, first author, document type, folder and extension come from the record (Crossref, Open Library, or the Libgen record on the page). Gemini only chooses the keyword block, and only when you switch it on. Six formats:
+  * *Standard:* `2015-BelenzonS-social_context_ownership.pdf`
+  * *Academic:* `2015_BelenzonS_social-context-ownership.pdf`
+  * *Dated with type:* `20150921_social-context-ownership_article.pdf`
+* **🥷 Global PDF Interceptor:** interposes on PDF-link clicks in the capture phase to defeat third-party viewers — and only on pages the page's own metadata says it can act on.
+* **🎯 Per-site control:** "This site" in the popup forces the extension on or off for one exact host, the toolbar badge shows `ON`/`OFF`, and a site you silenced never intercepts your clicks.
+* **🛡️ Signal-only Paywall Detection:** Restricted Access is detected from the page and suppresses Direct Save and the interceptor; it never claims access it does not have.
+* **🧠 Memory Shield:** protects rich article metadata (like abstracts) from being overwritten when a text-sparse PDF viewer page of the same paper loads.
+* **🔓 Crossref, Unpaywall and Open Library:** precise metadata, legal open-access locations, and ISBN lookup so a book gets a proper name.
+* **📚 Seeded library domains:** Sci-Hub, Libgen, Anna's Archive and Z-Library ship as ordered seed lists, validated by a content marker at most once a day, and your own address always wins.
+* **🎨 Editorial UI:** one light theme, one accent, typography-led, hairline rules, a keyboard-reachable in-page menu and a popup that fits Chrome's popup cap with nothing collapsed.
 
 ## 🛠️ Installation (Developer Mode)
 1. Download this repository as a `.zip` file and extract it.
@@ -30,10 +32,10 @@ By leveraging the Crossref API, a Semantic AI Engine (Google Gemini), and advanc
 4. Click **Load unpacked** and select the extracted `PaperIsHere` folder.
 
 ## ⚙️ Configuration
-1. Get a free Gemini API Key from [Google AI Studio](https://aistudio.google.com/app/apikey).
-2. Click the PaperIsHere icon in your Chrome extensions bar.
-3. Select your preferred **Naming Format**.
-4. Open **+ ADVANCED SETTINGS**, paste your API key, and click **SAVE SETTINGS**.
+1. Click the PaperIsHere icon in your Chrome extensions bar.
+2. Choose your **Naming format** — it saves the moment you pick it.
+3. Optionally, switch on **AI naming**, paste a free key from [Google AI Studio](https://aistudio.google.com/app/apikey) and click **Save settings**. The key is kept only until Chrome closes or the extension updates.
+4. Open **All settings** for the library domains and the issue report.
 
 ## ⚖️ License
 This project is licensed under the MIT License - see the [LICENSE](LICENSE.txt) file for details.

@@ -1,374 +1,435 @@
 # Architecture
 
 > Behavioural map of the PaperIsHere extension: what each module does and how the
-> pieces talk to each other. Verified against the source at **2.5.0**. Symbols, not
-> line numbers, so it stays findable as code moves — grep the named function.
+> pieces talk to each other. Amended for the v3 build (spec #13). Symbols, not line
+> numbers, so it stays findable as code moves — grep the named function.
 > No bug list and no priority list here: `git log` and `docs/adr/` are the record.
 
 ---
 
 ## 1. Project Overview
 
-PaperIsHere is a minimalist, typography-driven **Chrome Extension (Manifest V3)** for
+PaperIsHere is an editorial, typography-led **Chrome Extension (Manifest V3)** for
 academic researchers. It:
 
-- Extracts scholarly metadata (DOI, ISBN, Title) from publisher pages, databases, and
-  search results.
-- Injects an on-page floating menu with download/search shortcuts (publisher PDF,
-  Unpaywall, Google Scholar, Sci-Hub, Telegram Nexus bot, Libgen, Anna's Archive).
-- Intercepts clicks on PDF links across the web and routes them through a silent
-  background download pipeline.
-- Automatically renames downloaded PDFs into standardized formats using Crossref,
-  an optional Google Gemini API key, and deterministic local fallbacks.
+- Reads a page into one metadata record (DOI, ISBN, title, page text, publisher PDF URL,
+  Restricted Access, viewer and book-page shapes, the Highwire citation quorum).
+- Decides, from that record and the user's per-site override, whether it may read the
+  page, write the record, show its surface, arm the PDF-link interceptor and what the
+  toolbar badge says.
+- Offers Direct Save only where the page itself can produce the bytes, and elsewhere
+  names the site's own PDF button with the reason it cannot act.
+- Builds Search Links to Scholar, Sci-Hub, the Nexus bot, Libgen, Anna's Archive and
+  Z-Library, each from a stored library domain that is seeded, validated and overridable.
+- Renames downloads deterministically — year, author, document type, folder — with an
+  optional Gemini keyword block, and keeps the degraded name inside the save folder when
+  a name cannot be built.
 
 ## 2. Current Version
 
-- **Version:** 2.5.0 (`manifest.json`)
-- **Manifest:** V3
-- **Assets:** sized icons `icon16.png` / `icon48.png` / `icon128.png`; `icon.png` is
-  a leftover full-size copy, not referenced by the manifest.
+- **Version:** 2.5.0 (`manifest.json`, `package.json`). The release's version number is
+  the release's decision; this document tracks the code that is here.
+- **Manifest:** V3, `options_ui` opening in a tab.
+- **Assets:** `icon16.png` / `icon48.png` / `icon128.png`; `icon.png` is a leftover
+  full-size copy, not referenced by the manifest.
 
 ## 3. Project Goal
 
-Remove friction from the academic PDF workflow: surface accessible copies where
-available, aggregate search entry points for third-party libraries, defeat
-third-party PDF-viewer hijacking of normal link clicks, and convert chaotic download
-filenames (`1-s2.0-SXXXX-main.pdf`, `viewcontent.cgi`, ...) into clean names such as
-`2015-BelenzonS-social_context_ownership_family_firms.pdf`.
+Remove friction from the academic PDF workflow: save and name what the page can give
+without a paywall, name the site's own PDF button where it cannot, and keep one rule per
+third-party source. The name is reproducible: the same record and style give the same
+filename whether or not a model answered.
 
 ## 4. Important Legal/Behavioral Boundaries
 
-Per `README.md` and as implemented in source:
-
-- The extension does **NOT** bypass, crack, or circumvent paywalls or DRM. The
-  opposite is implemented: `isRestrictedAccess()` **detects** paywalls to *suppress*
-  direct-download buttons; `extractNativePdfUrl()` returns `null` when access is
-  restricted; the HTML Shield cancels landing-page saves.
-- The extension hosts/distributes no content. It builds **search URLs** and
-  **deep-links** to third-party platforms (Sci-Hub, Libgen, Anna's Archive, Telegram
-  bot, Google Scholar) and automates otherwise-manual clicks/downloads.
-- Third-party integrations are provided as **search aggregation** only. Users are
-  responsible for ensuring they have the legal right to download any material.
-- Note: earlier project docs described the goal as "bypassing paywalls"; that wording
-  is inaccurate and contradicts both the README disclaimer and the actual
-  detection-and-suppression implementation described above.
+- The extension does **NOT** bypass, crack, or circumvent paywalls or DRM. Restricted
+  Access is **detection and suppression**: it kills the Direct Save row, returns
+  `Paywalled — no direct PDF` before any byte is fetched, and disarms the interceptor.
+- Direct Save fetches the resolved PDF URL **in the page's own context**, same-origin,
+  with the cookies the browser already holds: the request the site's own button makes.
+  No header is forged and no login is automated.
+- The extension hosts/distributes no content. Third-party libraries are Search Links
+  built from a stored domain; Z-Library is linked, never scraped or automated.
+- Users are responsible for ensuring they have the legal right to download any material.
 
 ## 5. Complete File and Folder Structure
 
 ```text
 PaperIsHere/
-├── manifest.json        # MV3 config: permissions, service worker, content script registration
-├── background.js        # Service worker (~630 lines): APIs, AI naming, download pipeline, logging
-├── page.js              # Content-script page reading (~270 lines): one readPage() -> one metadata record
-├── save.js              # Content-script Direct Save contract (~35 lines): pending -> saved/failed -> restore
-├── content.js           # Content script (~740 lines): FAB UI, menu, link interception
-├── popup.html           # Settings UI (brutalist styling, custom dropdown, advanced panel)
-├── popup.js             # Popup logic (~183 lines): load/save settings, bug-report composer
-├── icon16.png           # Sized icons declared in the manifest
-├── icon48.png
-├── icon128.png
+├── manifest.json        # MV3: permissions, service worker, content scripts, options page
+├── background.js        # Service worker: naming, library domains, download engine, badge, logging
+├── page.js              # Content-script page reading + decide(): the activation contract
+├── save.js              # Content-script Direct Save + resolvePdf() + saveLabelFor()
+├── actions.js           # Content-script row model: buildActions() and the search-URL builders
+├── content.js           # Content script: one tab, one popover, one interceptor
+├── settings.js          # Shape-only validation shared by the popup and the options page
+├── popup.html/.js       # Popup: "This site", save settings, AI naming, footer
+├── options.html/.js     # Options page: library domains, Gemini key, report issue
+├── ui.css               # The one light theme shared by both surfaces
+├── icon16/48/128.png    # Sized icons declared in the manifest
 ├── icon.png             # Unreferenced full-size copy
-├── README.md            # Features, legal disclaimer, install/config instructions
-├── LICENSE.txt          # MIT License
-├── GLOSSARY.md          # Domain vocabulary (see the glossary entries there)
+├── README.md, GLOSSARY.md, LICENSE.txt
 ├── docs/architecture.md # This document
-├── docs/adr/            # Decision records 0001–0009
+├── docs/adr/            # Decision records 0001–0012
 ├── docs/agents/         # Issue-tracker, triage-label and domain-doc conventions
-└── tests/               # node --test: naming.test.js (naming/shield), page.test.js (page reading), save.test.js (Direct Save)
+├── scripts/check.js     # The check gate: syntax, the link guard and four grep-level guards
+└── tests/               # node --test suites; helpers.js is the shared fake browser
 ```
 
-`npm test` runs the suites; `npm run check` is a syntax check. `page.js` is the tested
-seam for page reading: `readPage({document, location})` returns
-`{doi, isbn, title, text, pdfUrl, restricted, sciHub, viewer}`. `tests/page.test.js`
-drives it with a hand-built page adapter, so the extraction heuristics need no browser.
-`save.js` is the tested seam for Direct Save: `directSave({element, url, page, labels, logType})`
-runs the one pending → saved/failed → restore contract, with a fake element and fake
-`chrome` in `tests/save.test.js`. `content.js` keeps the FAB, menu and link interception,
-where the DOM is still welded in and untested.
+`npm test` runs `node --test tests/*.test.js`; `npm run check` runs
+`node scripts/check.js`. The tested seams are the pure models — `readPage`, `decide`,
+`buildActions`, `directSave`, `resolvePdf`, `saveLabelFor`, `validateSettings`,
+`normaliseMirror`, `resolveLibraryDomain`, `generateFinalFilename` — each driven with one
+fake. `content.js` and the two settings surfaces keep the DOM and are not tested directly.
 
 ## 6. Architecture
 
-Three layers plus shared storage:
+Four layers plus shared storage:
 
 ```
-┌─────────────────────┐  chrome.runtime.sendMessage   ┌──────────────────────┐
-│ content.js          │ ─────────────────────────────►│ background.js        │
-│ (every page)        │ ◄─────────────────────────────│ (service worker)     │
-│ detect + request    │  sendResponse (async)         │ execute + rename     │
-└─────────────────────┘                               └──────────┬───────────┘
-                                                      │ reads/writes
-┌─────────────────────┐  chrome.storage.local         ▼
-│ popup.html/popup.js │ ─────────────► shared persistent config
-└─────────────────────┘
+┌───────────────────────┐  chrome.runtime.sendMessage  ┌──────────────────────────┐
+│ page.js ▸ save.js     │ ───────────────────────────► │ background.js            │
+│ actions.js ▸ content  │ ◄─────────────────────────── │ (service worker)         │
+│ (every page)          │   sendResponse (async)       │ name + download + badge  │
+└───────────────────────┘                              └───────────┬──────────────┘
+                                                                   │ reads/writes
+┌───────────────────────┐  chrome.storage.local                    ▼
+│ popup / options       │ ─────────────────────► shared config (domains, overrides)
+└───────────────────────┘
 ```
 
-- `manifest.json` registers `page.js`, `save.js`, `content.js` (in that order) on
-  `<all_urls>` and `background.js` as service worker.
-- All layers share configuration through `chrome.storage.local`; runtime state
-  (metadata stores, rename map) lives in `chrome.storage.session`.
-- The only channel between page context and privileged worker is
-  `chrome.runtime.sendMessage`; responses use the `sendResponse` + `return true`
-  async pattern.
+- `manifest.json` registers `page.js`, `save.js`, `actions.js`, `content.js` (in that
+  order, one shared scope) on `<all_urls>` and `background.js` as the service worker.
+- Configuration lives in `chrome.storage.local`; runtime state (metadata index, name
+  registrations) in `chrome.storage.session`; the Gemini key in session storage only.
+- The only channel between page and worker is `chrome.runtime.sendMessage`, with the
+  `sendResponse` + `return true` async pattern.
 
 ## 7. Component Responsibilities
 
 | File | Responsibilities |
 |---|---|
-| `manifest.json` | Identity (v2.5.0), permissions (`downloads`, `storage`, `activeTab`), `<all_urls>` hosts, popup action, service worker, content-script injection |
-| `page.js` | Reads one page into one record: DOI/ISBN/title/text extraction, Restricted Access detection, publisher-PDF discovery, Sci-Hub and viewer-page flags. First in the content-script list so its globals and `readPage` are available to `content.js` |
-| `save.js` | The one Direct Save contract: pending label, `triggerDirectDownload` payload from `pageInfo`, `saved`/`failed` label, `logError` on failure, 3s restore. Callers only supply the element, the url and their labels |
-| `content.js` | FAB menu injection (orders 1–8); Sci-Hub/Libgen page-specific URL extraction; capture-phase PDF-link interception; SPA URL-change re-init; reads `pageInfo` from one `readPage` call |
-| `background.js` | Per-tab + global metadata stores with Memory Shield, rehydrated from `chrome.storage.session`; Crossref/Gemini/Unpaywall calls; mirror scraping & liveness probing; one Rename module (request in, saved path out) shared by both download paths; download orchestration incl. `onDeterminingFilename` renaming, HTML Shield, blob fallback; serialized ring-buffer logging |
-| `popup.html` | Save-folder input, naming-style dropdown (6 styles), advanced panel (mirror domains, Nexus bot, Gemini key + opt-in toggle), report/GitHub links |
-| `popup.js` | Loads/saves settings (`chrome.storage.local`, Gemini key in `chrome.storage.session`); domain normalization via `new URL(...).origin` with hardcoded defaults; composes GitHub issue URL embedding sanitized logs |
+| `manifest.json` | Identity, permissions (`downloads`, `storage`, `activeTab`), `<all_urls>` hosts, popup action, `options_ui`, service worker, content-script injection |
+| `page.js` | `readPage` (DOI/ISBN/title/text/PDF URL/Restricted Access/flags/citation quorum/book shape) and `decide(page, override)` — the whole activation contract |
+| `save.js` | `resolvePdf` (same-origin fetch, status and content-type triage, size cap, one attempt per URL), `directSave` (Saving… → Saved/Failed → restore, blob path and worker path), `saveLabelFor` |
+| `actions.js` | `buildActions(page, settings, domains)` — the ordered row array, no DOM; `buildLibgenSearchUrl`, `buildSearchPathUrl`, domain state |
+| `content.js` | The 44px tab, the 280px popover, focus and keyboard behaviour, the capture-phase interceptor, the generation model, the `role="status"` line |
+| `settings.js` | `validateSettings`, `normaliseMirror`, `dirtySettings` — shape only, no network, no default substitution |
+| `background.js` | Naming pipeline (Crossref, Open Library, libgen text, optional Gemini keyword block), library domains (seeds, migration, validation, 24h refresh), the download engine (`prepareDirectSave`, `triggerDirectDownload`, `onDeterminingFilename`), the badge, the ring-buffer log |
+| `popup.html/.js` | "This site" select (commits on change), save folder and naming format (format commits on change), AI naming, Save for the text fields, reserved status line, All settings link |
+| `options.html/.js` | Four library domains with per-field state and a `Use <seed>` button, the Gemini key, report issue; writes only dirty fields |
 
 ## 8. Message Passing / Communication Contract
 
-Handled in `background.js` `chrome.runtime.onMessage`; every message carries `action`:
-
 | Action | Sender | Payload | Response |
 |---|---|---|---|
-| `logError` | content | `{type, message, details}` | none (fire-and-forget, returns `false`) |
-| `getLogsForReport` | popup | – | `{logs}` joined ring buffer |
-| `storeMetadata` | content | `{doi,isbn,text,title}` | none; rehydrates session state, updates tab store + global Memory Shield, persists |
-| `checkUnpaywall` | content | `{doi}` | `{url\|null}` from `best_oa_location.url_for_pdf` |
-| `pingMirrors` | any | – | `{status:"done", data:{sciHubDomain,libgenDomain}}` |
-| `triggerDirectDownload` | content | `{url,doi,isbn,text,title}` | `{success,filename}` or `{success:false,error}` |
+| `logError` | content | `{type, message, details}` | none (fire-and-forget) |
+| `getLogsForReport` | options | – | `{logs}` joined ring buffer |
+| `storeMetadata` | content | `{doi,isbn,text,title}` | none; indexes the tab and the page URL, Memory Shield, persists |
+| `checkUnpaywall` | content | `{doi}` | `{url\|null, checked:true}` |
+| `getLibraryDomains` | content, options | `{probe?: false}` | `{domains}` — probes at most once per 24h per service unless `probe:false` |
+| `setSiteOverride` | popup | `{hostname, value: "on"\|"off"\|""}` | `{success, siteOverrides}` |
+| `prepareDirectSave` | content | `{url (blob URL), doi, isbn, text, title}` | `{success, filename}` — the name is registered before the anchor click |
+| `triggerDirectDownload` | content | `{url, doi, isbn, text, title}` | `{success, filename}` or `{success:false, reason}` |
 
-Async handlers return `true` to keep `sendResponse` alive; the synchronous
-`logError` branch returns `false`.
+Async handlers return `true`; `logError` and `storeMetadata` return `false`.
 
 ## 9. Runtime Execution Flow
 
-1. **Install** → `onInstalled` seeds mirror domains if absent (`background.js`).
-2. **Page load** → content script runs unless host is in `IGNORED_HOSTS`
-   (AI-chat sites). `/doi/epub/` URLs are redirected to `/doi/epdf/`.
-3. `initializeExtension()`: `readPage({document, location})` (`page.js`) produces the
-   one metadata record, then `content.js` sends `storeMetadata`; call `injectButtons()`.
-4. `injectButtons()`: FAB + menu; button set depends on metadata/page type
-   (viewer pages get an advisory label). Unpaywall button appears async if OA found.
-5. `MutationObserver` detects SPA URL changes → re-init after 800 ms debounce.
-6. **PDF-looking link clicked** → capture-phase listener prevents default,
-   marks element (`data-paperishere-bypass`), then calls `directSave` (`save.js`).
-7. Background: DOI from clicked URL if needed; original filename from URL;
-   one `generateFinalFilename({doi, text, title, originalFilename})` call;
-   `activeDownloads[url]=filename`; `chrome.downloads.download({url})`. Rename
-   applied via URL lookup in `onDeterminingFilename`.
-8. Chrome blocks/refuses → `fallbackBlobDownload`: fetch → validate (reject
-   HTML / <5000 bytes) → data-URL → re-download with explicit filename.
-9. **Passive downloads** hit `onDeterminingFilename` directly: HTML Shield →
-   forced-name lookup → caller-tab metadata (threaded, with active-tab fallback) +
-   URL-DOI fallback → the same `generateFinalFilename` call.
+1. **Install** → `onInstalled` writes the seed domains when `libraryDomains` is absent,
+   forces one refresh and repaints the badges.
+2. **Page load** → `initializeExtension()`:
+   - scoped `/doi/epub/` → `/doi/epdf/` redirect (SAGE hosts only);
+   - settings read (FAB switch, `siteOverrides`, Nexus bot);
+   - `readPage({document, location})` → one record;
+   - `decide(page, override)` → `{read, store, surface, rows, intercept, badge, control}`;
+   - `store` → one `storeMetadata` message; `intercept` → arm or disarm the capture-phase
+     listener; `surface` → `renderSurface()`.
+3. `renderSurface()`: one generation, storage and the open-access check resolved inside an
+   800 ms bound, **one render** from the resolved `buildActions` array. A stale generation
+   is dropped, never appended.
+4. `MutationObserver` sees an SPA URL change → close the popover, bump the generation,
+   re-initialise after 800 ms.
+5. Bounded metadata retries (three, 1s apart) replace the single 1s retry.
+6. **PDF link clicked** where the interceptor is armed → `preventDefault`, then
+   `directSave` with `marker: 'attribute'`: the link is marked, never rewritten, and the
+   words go to the `role="status"` line beside the tab.
+7. `directSave` → `resolvePdf` (same-origin) → `prepareDirectSave` → blob URL registered →
+   anchor click → `onDeterminingFilename` finds the registered name by blob URL.
+8. Cross-origin (an Unpaywall open-access location) → `triggerDirectDownload`, and the
+   worker passes `filename` to `chrome.downloads.download`.
+9. **Passive downloads** hit `onDeterminingFilename` directly: HTML Shield → registered
+   name → `item.referrer` against the URL-keyed index → `byExtensionId` → the active tab
+   as a logged last resort → the same `generateFinalFilename`.
 
 ## 10. Metadata Extraction
 
-All in `page.js`, behind `readPage`: the record is the only thing `content.js` sees.
+All in `page.js`, behind `readPage`: the record is the only thing any other module sees.
 
-- **DOI** (`extractDoi`): meta tags (`citation_doi`, `prism.doi`,
-  `dc.identifier`) → JSTOR `stable/{id}` ⇒ `10.2307/{id}` → URL regex
-  `\b10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+\b` (context-gated: `/doi/`, `/article/`,
-  `abs`, Sci-Hub) → Google Scholar `q` param / search-box value → body-text scan
-  (`DOI:`, `doi.org/…`, `doi = {…}`) over first 10 000 chars. Trailing `.;,` stripped.
-- **ISBN** (`extractIsbn`): meta tags (`citation_isbn`,
-  `property="isbn"`, `prism.isbn`, `dc.identifier`) → URL path ISBN-13 pattern →
-  body-text ISBN-10/13 regex (first 5 000 chars) → Libgen-specific body scan.
-  Validated to 10/13 digits plus X.
-- **Title** (`extractTitle`): `citation_title` / `DC.Title` /
-  `prism.title` / `og:title` → first `<h1>` (>5 chars) → `document.title` split on `|`
-  then `-`.
-- **Page text** (`extractPageText`): Scholar `.gs_ri` aggregation,
-  else `body.innerText` capped at 3 000 chars.
-- **Publisher PDF URL** (`extractNativePdfUrl`): `citation_pdf_url`
-  meta → ResearchGate / Academia.edu selectors → generic link scan (`/doi/pdf/`,
-  `/doi/epdf/`, `/doi/epub/`, "download pdf"-style texts; shadow-library links
-  excluded); SAGE viewer pages synthesize an `epdf` URL from the DOI. Query
-  strings stripped and `epub` normalized to `epdf` (`sanitizePublisherUrl`).
+- **DOI** (`extractDoi`): meta tags (`citation_doi`, `prism.doi`, `dc.identifier`) →
+  JSTOR `stable/{id}` ⇒ `10.2307/{id}` → URL regex (context-gated: `/doi/`, `/article/`,
+  `abs`, Sci-Hub) → Scholar `q` param / search box → body-text scan over 10 000 chars.
+  A body-text DOI is **not** activation: the metadata gate decides that (see §11).
+- **ISBN** (`extractIsbn`): meta tags → URL ISBN-13 → body-text ISBN-10/13 → libgen body
+  scan. Validated to 10/13 digits plus X.
+- **Title** (`extractTitle`): `citation_title` / `DC.Title` / `prism.title` / `og:title`
+  → first `<h1>` (>5 chars) → `document.title` split on `|` then `-`.
+- **Page text** (`extractPageText`): Scholar `.gs_ri` aggregation, else `body.innerText`
+  capped at 3 000 chars.
+- **Publisher PDF URL** (`extractNativePdfUrl`): `citation_pdf_url` → ResearchGate /
+  Academia.edu selectors → generic link scan (shadow-library links excluded); SAGE viewer
+  pages synthesise an `epdf` URL from the DOI. Query strings stripped, `epub` → `epdf`,
+  `/doi/reader/` → `/doi/pdf/` (`sanitizePublisherUrl`).
+- **Citation quorum** (`countCitationSignals`): how many of ten Highwire `citation_*`
+  meta names the page carries.
+- **Book shape** (`isBookDownloadPage`): a Libgen `ads.php` / `get.php` page.
+- **Restricted Access** (`isRestrictedAccess`): signal-only, as in §12.
 
-## 11. Paywall Detection
+## 11. Activation
 
-`isRestrictedAccess()` gates direct-download features only, and is **signal-only** —
-it fires on evidence present in the page, never on the publisher's identity:
+`decide(page, override)` returns `{read, store, surface, rows, intercept, badge, control}`.
+
+- **Floor first**: an AI-chat host or a non-http(s) page is never read, never surfaced and
+  never intercepted; the control is disabled with the reason in words.
+- **Override**: `'off'` disarms the interceptor and shows `OFF`; `'on'` reads the page,
+  writes the record, shows the surface and arms the interceptor **unless** Restricted
+  Access is present. Automatic shows nothing in the badge.
+- **The metadata gate**: `citations >= CITATION_QUORUM` (2) on any domain.
+- **The display gate**: the metadata gate, or the allowlist-with-an-academic-path booster,
+  or a viewer page, or a book page, or a Sci-Hub page. URL shape alone never activates.
+- **`store`** is written only on a DOI or an ISBN, so the Memory Shield cannot be handed
+  the wrong paper.
+
+## 12. Paywall Detection
+
+`isRestrictedAccess()` is signal-only — page evidence, never the publisher's identity:
 
 - Restricted signals: "Get access to the full version", "Purchase Instant Access",
   "Institutional Login", "Log in to Wiley Online Library"; selectors `.login-options`,
   `.paywall-article`, `.access-options`, `#paywall-banner`, `.article-paywall`;
   "Restricted access", "Purchase article"; lock icons / `[data-access-type="restricted"]`.
-- Open-access signals short-circuit to unrestricted: `.access-icon.open`,
-  `.open-access`, OA/free-alt images, `.doi-access.open`, `.oa-open`, OA text.
-- No per-publisher rule: Wiley pages are gated only by these signals (the earlier
-  blanket "non-OA Wiley ⇒ restricted" rule was removed in 2.5.0).
+- Open-access signals short-circuit to unrestricted: `.access-icon.open`, `.open-access`,
+  OA/free-alt images, `.doi-access.open`, `.oa-open`, OA text.
 
-## 12. PDF Detection and Download Flow
+Restricted Access kills Direct Save and the interceptor; it does not kill the surface.
 
-Two entry paths converge on the rename pipeline:
+## 13. PDF Detection and Download Flow
 
-**A. UI-initiated** (`directSave` in `save.js`; both the FAB button and the interceptor
-call it, differing only in the url and the labels):
-- Sci-Hub pages: URL from `.download a`, `object[type="application/pdf"]`, or iframe
-  (`extractSciHubPdfUrl`).
-- Libgen `ads.php`/`get.php`: first GET/CLOUDFLARE/IPFS.IO/PINATA link
-  (`extractLibgenDownloadUrl`); a native anchor is also offered.
-- Filename pre-generated; mapping stored in `activeDownloads`; plain download started;
-  rename applied via URL match in `onDeterminingFilename`. The blob fallback carries
-  the explicit filename itself.
+**A. Direct Save** (`directSave` in `save.js`; the popover rows and the interceptor differ
+only in the URL and how they show state):
 
-**B. Passive downloads**: `onDeterminingFilename` attributes them to the initiating
-tab's metadata, falling back to the active tab, to `globalLastKnownMetadata`, and/or to
-a DOI parsed from the download URL. A `.pdf` extension alone qualifies for renaming.
-Both paths then call the same Rename module, which bounds naming at 4 s and places the
-sanitized original name inside the save folder when naming fails or times out.
+- Restricted Access → the reason is returned before any fetch.
+- Sci-Hub pages resolve their URL from `.download a`, `object[type="application/pdf"]` or
+  an iframe; Libgen `ads.php`/`get.php` pages from the first GET/CLOUDFLARE/IPFS.IO/PINATA
+  link.
+- `resolvePdf`: same-origin only, `credentials: 'include'`, one attempt per URL,
+  `status` and `content-type` triaged **before** a byte is saved; `application/pdf`
+  becomes a blob re-wrapped with that type; `text/html`, a 4xx/5xx or any other type
+  becomes a reason. The transfer is capped (60 MB) and the site's own button is the
+  fallback above the cap.
+- The blob URL is registered with `prepareDirectSave` (awaited), then a page anchor with
+  `download` is clicked. `onDeterminingFilename` matches the blob URL and suggests the
+  folder-prefixed name with `conflictAction: 'uniquify'`.
+- The worker path (`triggerDirectDownload`) passes `filename` in `DownloadOptions` — the
+  documented call when the target name is already known — and replies
+  `{success:false, reason}` when Chrome refuses. There is no general blob fallback.
 
-**HTML Shield**: any `text/html` download is cancelled unless the URL is a Google
-Scholar or Libgen URL — preventing landing pages from saving as PDFs.
+**B. Passive Rename**: `onDeterminingFilename` attributes by `item.referrer` against the
+URL-keyed metadata index, then `byExtensionId`, then `chrome.tabs.query({active:true})`
+as a **logged** last resort (`ATTRIBUTION_FALLBACK`). A `.pdf` extension alone qualifies.
+A failed rename leaves the degraded name **inside the save folder**.
 
-**Interceptor scope**: the capture-phase click handler only diverts links whose URL has
-a PDF shape, and only outside `ACADEMIC_PUBLISHER_DOMAINS`; extension-injected buttons
-carry `data-paperishere-bypass` and are skipped. External Academia.edu/ResearchGate
-links and internal Sci-Hub/Libgen links are deliberately left alone.
+**HTML Shield**: an HTML response is cancelled (Scholar and Libgen URLs excepted) and the
+reason is logged; a cancel is never the silent answer.
 
-## 13. Filename Generation and All Naming Styles
+## 14. Filename Generation and the Six Styles
 
-Pipeline (`generateFinalFilename`, the Rename module — one request
-`{doi, text, title, originalFilename}` in, one `folder/name.ext` out; it owns the
-timeout, the save folder and the total fallback, so both download paths behave alike):
+Pipeline (`generateFinalFilename` — one request `{doi, text, title, originalFilename, isbn}`
+in, one `folder/name.ext` out; owns the folder, the style, the 4 s wall and the floor):
 
-1. Extension resolution from original filename (`.php`/`.html` rejected; default `pdf`).
-2. Libgen bibtext shortcut: captured text containing `@book` or `Publisher:` →
-   `parseLibgenText` (supports BibTeX and plain-text forms) → deterministic
-   name, **no AI call**.
-3. DOI present → Crossref lookup → structured input → Gemini; Gemini failure ⇒
-   deterministic fallback.
-4. No DOI but title/text → Gemini directly (title + DOI hint + original-filename hint
-   + up to 2 500 chars context).
-5. Result stripped of trailing `.pdf`; correct extension appended; save-folder prefix
-   applied (default `Renamed Papers`). `conflictAction: 'uniquify'` always used.
-6. Total fallback: sanitized original filename, also used when naming outlives the
-   4 s `NAMING_TIMEOUT_MS`. ISBN is attribution only, never a naming input.
+1. Extension from the original filename (`.php`/`.html` rejected; default `pdf`).
+2. A libgen record in the page text (`@book` or `Publisher:`) → `parseLibgenText` →
+   deterministic name, field order and initials handled, **no lookup**.
+3. DOI → Crossref (`getCrossref`) → `{year, full_date, last_name, other_names, title, type}`.
+4. ISBN → Open Library `isbn.json` plus the author record.
+5. Otherwise the page's own title is the record — which has no naming signal, so the
+   degraded name is kept and the reason is counted.
+6. **A name needs a Naming signal**: a resolvable year or a family name.
+7. The keyword block is deterministic, or the model's validated reply. Year, author,
+   document type, extension and folder are always deterministic.
+8. The result is capped at 120 characters by dropping keywords from the end; empty
+   segments take their delimiter with them.
 
-Deterministic fallback (`generateFallbackName`) tokenizes titles via
-`smartTokenizeAndFilter` (strips brackets, keeps words >2 chars, drops `STOP_WORDS`):
+| Style ID | Shape | Keywords | Example |
+|---|---|---|---|
+| `kebab` (default) | `YYYY-A-kw_kw_kw` | 3–6, `_` | `2015-BelenzonS-social_context_ownership.pdf` |
+| `pascal` | `YYYY-A-KwKwKw` | 3–6, fused | `2015-BelenzonS-SocialContextOwnership.pdf` |
+| `date-kebab` | `YYYYMMDD-A-kw_kw_kw` | 3–6, `_` | `20150921-BelenzonS-social_context_ownership.pdf` |
+| `model1` | `YYYY_A_kw-kw-kw` | 3–6, `-` | `2015_BelenzonS_social-context-ownership.pdf` |
+| `model2` | `YYYYMMDD_kw-kw-kw_type` | 3–5, `-` + type token | `20150921_social-context-ownership_article.pdf` |
+| `model3` | `YYYYMMDD_kw-kw-kw` | 3–5, `-` | `20150921_social-context-ownership.pdf` |
 
-| Style ID (popup label) | Pattern | Example (prompt spec) |
-|---|---|---|
-| `kebab` (default) | `YYYY-LastNameInitials-kw_kw_kw.pdf` | `2015-BelenzonS-social_context_ownership_family_firms.pdf` |
-| `pascal` | `YYYY-LastNameInitials-KwKwKw.pdf` (fused PascalCase, ≤6 kw) | `2015-BelenzonS-SocialContextOwnershipFamilyFirms.pdf` |
-| `date-kebab` | `YYYYMMDD-LastNameInitials-kw_kw_kw.pdf` (missing M/D ⇒ 01) | `20150921-BelenzonS-social_context_ownership_family_firms.pdf` |
-| `model1` | `YYYY_LastNameInitials_kw-kw-kw.pdf`; `_Vxx` only if stated in source | `2015_BelenzonS_social-context-ownership-family-firms.pdf` |
-| `model2` | `YYYYMMDD_kw-kw-kw_type.pdf` (type only when the source states one) | `20260821_entrepreneur-resilience_methodology-design.pdf` |
-| `model3` | `YYYYMMDD-kebab-description.pdf` | `20260821_development-progress-report.pdf` |
+A missing year renders `0000`; the words `null`/`undefined` are never emitted. `model2`'s
+type token is one word mapped from the record's Crossref `type` (article, chapter,
+proceedings, book, report, thesis, preprint, dataset, review).
 
-Missing years render as `0000`; the words `null`/`undefined` are never emitted
-(the sanitizer works on whole tokens, not substrings).
+## 15. Gemini Integration
 
-## 14. Gemini Integration
+- Endpoint: `generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent`,
+  POST `{contents:[{parts:[{text}]}]}`, key in the `x-goog-api-key` header. The model id is
+  one constant, `GEMINI_MODEL`, asserted by a test.
+- Opt-in gate: `geminiOptIn === true` exactly; undefined is off. Missing key →
+  `gemini-no-key`. The key is read from `chrome.storage.session` only — there is no local
+  read and no unconditional removal.
+- The prompt asks for the **keyword block only**: 3–6 words in the style's own delimiter,
+  one line, at most 80 characters, stop words dropped.
+- The reply is validated per style before use (one line, the style's anchored shape, no
+  path separator, no control character, no leading dot or `..`, no file extension, ≤ 80
+  characters). A rejected reply falls to the deterministic keywords with no repair retry.
+- Budget: 3 500 ms inside the 4 s naming wall. Page text is capped at 2 500 characters.
+- A naming failure logs `{style, reason, count}` from a closed vocabulary of ten:
+  `no-signal`, `crossref-miss`, `crossref-incomplete`, `gemini-off`, `gemini-no-key`,
+  `gemini-http`, `gemini-rejected`, `gemini-timeout`, `naming-timeout`, `libgen-miss`.
+  Never a DOI, title, URL or filename.
 
-- Endpoint: `generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent`;
-  POST `{contents:[{parts:[{text}]}]}` with the key in the `x-goog-api-key` header.
-- Key read from `chrome.storage.session.geminiApiKey`; a key left in
-  `chrome.storage.local` by an older version is migrated once and removed from local.
-- Opt-in gate: `chrome.storage.local.geminiOptIn === false` skips AI naming entirely
-  (`GEMINI_SKIP` log); a missing key is skipped the same way.
-- System prompt per style (`getSystemPrompt`): role = expert Data Librarian;
-  strict output format; stop-word removal; sanitization of `` * $ \ / < > | " ? [ ] ; = + ``
-  with `&`→`And`; SMART_KEYWORD_RULE (identify field → prefer author keywords/JEL →
-  keep core variables/contexts/populations → exclude metaphors and generic study
-  words; `0000` for missing year).
-- Input truncated to 4 000 chars; 8 s abort timeout.
-- Response handling: first candidate text; strips ``` fences and literal
-  `json`; rejects results ≤5 chars; replaces `null`→`0000`.
+## 16. Crossref and Unpaywall
 
-## 15. Crossref Integration
+- `getCrossref(doi)`: GET `api.crossref.org/works/{doi}?mailto=researcher@example.com`,
+  6 s timeout. Dates are `published-print` → `published-online` → `issued`, **never**
+  `created` (a deposit date). Zero-padded `YYYYMMDD`; missing ⇒ `0000` / `00000101`.
+  First author only; family (or organisation name) plus given initials; `type` is returned
+  for the document-type token.
+- `getOpenLibraryIsbn(isbn)`: GET `openlibrary.org/isbn/{isbn}.json`, then the first
+  author record for the family name.
+- Unpaywall: GET `api.unpaywall.org/v2/{doi}?email=…`, returning
+  `best_oa_location.url_for_pdf` or `null`. The Unpaywall row exists only when a URL comes
+  back, and its cross-origin URL goes through the worker.
 
-- `getCrossref(doi)`: GET
-  `api.crossref.org/works/{doi}?mailto=researcher@example.com`, 6 s timeout.
-- Date precedence: `published-print` → `published-online` → `issued` → `created`;
-  zero-padded YYYYMMDD; missing ⇒ year `0000`.
-- Uses **first author only** (`author?.[0].family` + given initials). Requires family
-  + title + resolvable year; HTML stripped from titles.
+## 17. Library Domains
 
-## 16. Unpaywall Integration
+`background.js` owns the model; `actions.js` consumes it; `options.html` edits it.
 
-- GET `api.unpaywall.org/v2/{doi}?email=researcher@example.com`; returns
-  `best_oa_location.url_for_pdf` or `null`.
-- Content script offers "Save PDF (Unpaywall)" only when a URL comes back.
+- **Seeds are code** (`SEED_DOMAINS`), ordered and never fetched for adoption. Sci-Hub:
+  `sci-hub.st`, `sci-hub.ru`, `sci-hub.se`. Libgen: `libgen.li`, `libgen.la`, `libgen.bz`.
+  Anna's Archive: `annas-archive.gl`, `.org`, `.pk`, `.gd`. Z-Library: `z-library.im`,
+  `z-library.sk`, `1lib.sk`.
+- **One storage object** `libraryDomains`: `sciHub`, `libgen`, `annas`, `zLibrary`, each
+  `{value, source: "user"|"auto"|"seed", checkedAt}` plus the runtime's `validated`.
+- **Migration keys off absence** (`migrateLibraryDomains`): a non-empty legacy
+  `sciHubDomain` / `libgenDomain` / `annasDomain` becomes `source: "user"`; an empty one
+  becomes the first seed; `zLibrary` starts at its first seed.
+- **A user override outranks validation** (`resolveLibraryDomain`): it is never replaced,
+  even when it fails; that case is `validated: false` plus a `suggestion` the user may
+  accept in one click.
+- **Validation is a content marker**, never a status code (`probeDomain` with
+  `DOMAIN_MARKERS`): 4 s per candidate, at most two candidates, sequential.
+- **Refresh is lazy**: at install, then at most once per 24 h per service, triggered when
+  the popover opens. No timer, no background polling.
+- **Z-Library is never probed** (`validated: null`) — a real host and a gated host answer
+  alike.
+- **Fail visibly**: no candidate validating leaves the row present, disabled, with its
+  reason in words. Only a seed or the user's own override is ever linked.
 
-## 17. Mirror Discovery
+## 18. The In-Page Surface
 
-- Scraper (`fetchDynamicMirrors`, wrapped by `fetchDynamicSciHubs` /
-  `fetchDynamicLibgens`): fetch `sci-hub.pub` / `librarygenesis.net`, remove
-  `<del>/<s>/<strike>` blocks, regex out `sci-hub.*` / `libgen.*` hrefs, de-duplicate;
-  fallback to hardcoded lists (sci-hub.st/.ru/.se; libgen.li/.vg/.rs).
-- Liveness probing (`checkUrl` → `findActiveMirror`): sequential `HEAD`, retried as
-  `GET`, 3.5 s abort each, success judged by `response.ok`; first success wins, else
-  the first list entry.
-- Persisted via `updateMirrors`; triggered on install (if unset) and via
-  `pingMirrors`. Manual override possible in popup.
+One shadow root, forced `direction: ltr`, sizes in px, no `!important`:
 
-## 18. External Services and Integrations
+- A 44×44 tab at the left edge's vertical centre, radius `0 4px 4px 0`, hairline plus a
+  white halo ring (the separator on a dark host, invisible on a light one).
+- A 280px popover opening rightward, top-aligned to the tab, clamped 16px from the
+  viewport's top and bottom edges, with 44px rows, 12px horizontal padding, a 15px/500
+  label over at most two lines and a 12px mono meta slot.
+- No collision scan, no computed-style sweep, no per-scroll frame. One measurement at
+  open.
+- Interaction: click/Enter/Space opens with focus on the first row; Escape closes and
+  returns focus to the tab; an outside `pointerdown` closes by subtree hit test;
+  navigation, a generation change and a hidden tab close it; Tab from the last row closes.
+  There is no auto-close timer.
+- State vocabulary: `Saving…`, `Saved · <filename>` for 3 s, `Failed — <reason>` for 8 s,
+  and an unavailable row carrying its reason while the popover is open. The host page is
+  never rewritten: an intercepted link gets `data-paperishere` and a ring.
+- Accessibility: the tab is a real `<button>` with `aria-expanded`, `aria-controls` and
+  the label `PaperIsHere actions`; the popover is a non-modal `role="dialog"`, not
+  `role="menu"`; every control is native; reduced motion removes the transitions.
+
+## 19. Settings Surfaces
+
+- **Popup** (360px, no disclosure widget): "This site" (mono host plus a native select
+  committing on change, disabled with the reason on the floor hosts), Save folder, Naming
+  format (commits on change), AI naming (checkbox plus a key field disabled while off,
+  with the consent copy), and a footer with Save settings, a reserved 16px `role="status"`
+  line and an All settings link.
+- **Options page**: the four library domains each with its state and a `Use <seed>`
+  button, the Gemini key with its hint, and Report issue as its own group.
+- **Validation is shape only** (`validateSettings`): a domain must parse and is normalised
+  to its origin; the folder must be non-empty after stripping `/ \ : * ? " < > |`; the key
+  must be non-empty when the checkbox is on. No silent default substitution: an invalid
+  value blocks Save, keeps the user's text and prints a 12px danger line in a reserved
+  12px slot.
+- **Dirty-only writes**: the options page writes only the services the user changed, so
+  saving an unrelated setting cannot promote every domain to a user override.
+
+## 20. External Services and Integrations
 
 | Service | Purpose | Auth | Status |
 |---|---|---|---|
-| api.crossref.org | DOI metadata for naming | polite `mailto=researcher@example.com` | Working |
-| generativelanguage.googleapis.com (`gemini-1.5-flash`) | AI filename generation | user API key (session storage) | Working (opt-in) |
-| api.unpaywall.org | Legal OA PDF location | `email=researcher@example.com` | Working |
-| sci-hub.pub + mirrors | Mirror discovery; article access links | none | Best-effort |
-| librarygenesis.net + mirrors | Mirror discovery; book search/download | none | Best-effort |
-| annas-archive.org | Book/eBook search deep links | none | Link-out only |
-| t.me Nexus bot (default `sks7777777nexusbot`) | Document-request deep link | none | Link-out only |
-| scholar.google.com | Search deep links; DOI/text harvesting; PDF-result interception | none | Working |
-| github.com/hsforhermes/PaperIsHere | Bug-report issue composer with logs | none | Working |
+| api.crossref.org | DOI metadata for naming | polite `mailto=` | Working |
+| openlibrary.org | ISBN → book record | none | Working |
+| generativelanguage.googleapis.com (`gemini-3.8-flash`) | keyword block | user key (session storage) | Opt-in |
+| api.unpaywall.org | open-access PDF location | `email=` | Working |
+| Library domains (seeded) | Search Links to Sci-Hub, Libgen, Anna's Archive, Z-Library | none | Link-out only |
+| t.me Nexus bot | document-request deep link | none | Link-out only |
+| scholar.google.com | Search Links; DOI/text harvesting; PDF-result interception | none | Working |
+| github.com/hsforhermes/PaperIsHere | issue composer with the sanitised log | none | Working |
 
-Privacy-relevant: with Gemini opted in, page-text snippets (≤2 500–4 000 chars) and
-metadata are sent to Google; DOIs plus a hardcoded example email go to
-Crossref/Unpaywall.
+Privacy: with AI naming on, the title and up to 2 500 characters of page text go to Google
+Gemini. DOIs plus a hardcoded example email go to Crossref/Unpaywall; ISBNs to Open
+Library.
 
-## 19. Chrome APIs and Permissions
+## 21. Chrome APIs and Permissions
 
-Declared (`manifest.json`): `downloads`, `storage`, `activeTab`;
-`host_permissions: <all_urls>`.
+Declared: `downloads`, `storage`, `activeTab`; `host_permissions: <all_urls>`.
 
-Actually used:
-- `chrome.downloads`: `download()`, `onDeterminingFilename`, `cancel()` (HTML Shield).
-- `chrome.storage.local`: config, logs, mirror domains.
-- `chrome.storage.session`: metadata stores, rename map, Gemini key.
-- `chrome.runtime`: messaging, `lastError`, `onInstalled`.
-- `chrome.tabs.query`: attribution fallback when the initiating tab is unknown.
+Used: `chrome.downloads` (`download`, `onDeterminingFilename`, `cancel`),
+`chrome.storage.local` / `.session` / `onChanged`, `chrome.runtime` (messaging,
+`lastError`, `onInstalled`, `openOptionsPage`), `chrome.tabs` (`query`, `get`,
+`onActivated`, `onUpdated`), `chrome.action` (`setBadgeText`, `setBadgeBackgroundColor`).
+`activeTab` earns its entry in the popup: the host is read after the click that grants it.
 
-## 20. Persistent Storage Keys
+## 22. Persistent Storage Keys
 
 `chrome.storage.local` (survives restarts):
 
 | Key | Writer | Reader | Purpose |
 |---|---|---|---|
-| `saveFolder` | popup.js | background.js | Target subfolder (default `Renamed Papers`) |
-| `namingStyle` | popup.js | background.js | `kebab,pascal,date-kebab,model1,model2,model3` |
-| `fabEnabled` | popup.js | content.js | FAB visibility toggle |
-| `geminiOptIn` | popup.js | background.js | AI naming consent gate |
-| `sciHubDomain` | popup.js; updateMirrors | content.js; popup load | Active Sci-Hub origin |
-| `libgenDomain` | popup.js; updateMirrors | content.js; popup load | Active Libgen origin |
-| `annasDomain` | popup.js | content.js | Anna's Archive origin |
-| `nexusBotUsername` | popup.js | content.js | Telegram bot handle |
-| `systemLogs` | background.js | background.js; popup report | Ring buffer, max **100** entries, written through a serialized promise chain |
+| `saveFolder` | popup | background | Target subfolder (default `Renamed Papers`) |
+| `namingStyle` | popup (on change) | background | `kebab,pascal,date-kebab,model1,model2,model3` |
+| `fabEnabled` | (settings) | content | Global surface switch |
+| `geminiOptIn` | popup | background | AI consent gate; `true` only |
+| `nexusBotUsername` | (settings) | content | Telegram bot handle |
+| `siteOverrides` | popup → background | content, background | `{hostname: "on"\|"off"}`; absent means Automatic |
+| `libraryDomains` | background; options page | content, options | `{sciHub, libgen, annas, zLibrary}` → `{value, source, checkedAt, validated?}` |
+| `settingsVersion` | popup, options | – | `3`, written on save |
+| `systemLogs` | background | options report | Ring buffer, max 100, serialized writes |
 
-`chrome.storage.session` (cleared when the browser closes):
+`chrome.storage.session` (cleared when Chrome closes):
 
 | Key | Writer | Reader | Purpose |
 |---|---|---|---|
-| `geminiApiKey` | popup.js; background.js migration | background.js | Gemini key, never written to local |
-| `currentTabMetadata` / `globalLastKnownMetadata` / `activeDownloads` | background.js | background.js | MV3 survives-worker-restart state |
+| `geminiApiKey` | popup, options | background | Gemini key; never written to local |
+| `metadataByUrl` / `currentTabMetadata` / `globalLastKnownMetadata` / `activeDownloads` | background | background | MV3 survives-worker-restart state |
 
-## 21. Runtime State and MV3 Service Worker Behavior
+## 23. Runtime State and the Service Worker
 
-In-memory state in `background.js`, mirrored to `chrome.storage.session` on every
-mutation and rehydrated lazily before use:
+In memory in `background.js`, mirrored to `chrome.storage.session` and rehydrated lazily:
 
-- `currentTabMetadata` — per-tab `{doi,isbn,text,title,tabId}` keyed by tab id.
-- `globalLastKnownMetadata` — richest recent metadata; **Memory Shield** skips an
-  update that concerns the same paper (`isSamePaper`: equal DOI, equal ISBN, or equal
-  title when both sides lack identifiers) whose text is poor (<300 chars) while the
-  stored text is rich (≥300 chars).
-- `activeDownloads` — URL→filename map consumed by `onDeterminingFilename`.
+- `metadataByUrl` — page URL → record, the index `item.referrer` is matched against.
+- `currentTabMetadata` — per-tab record.
+- `globalLastKnownMetadata` — the richest recent record; **Memory Shield** skips a same-paper
+  update whose text is poor (<300 chars) while the stored text is rich (≥300 chars).
+- `activeDownloads` — download URL (a blob URL for our own saves) → `{filename, expiresAt}`,
+  with a 5-minute TTL, consumed by `onDeterminingFilename`.
+- `namingFailureCounts` — `style:reason` → count, never anything about a document.
 
-Chrome may terminate the idle service worker at any time; session storage is what keeps
-rename mappings and Memory Shield alive across that. Content-side state lives as long
-as the page does, refreshed on SPA navigations via the MutationObserver debounce.
+Chrome may terminate the idle worker at any time; session storage is what keeps the
+attribution index and the registered names alive across that.
