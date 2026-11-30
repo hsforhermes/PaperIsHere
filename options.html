@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PaperIsHere settings</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="options">
+  <header class="masthead">
+    <h1>PaperIsHere</h1>
+    <p class="sub">Library domains, the API key and the issue report</p>
+  </header>
+
+  <section class="group" aria-labelledby="domainsHeading">
+    <div class="group-head">
+      <h2 id="domainsHeading">Library domains</h2>
+      <span class="mono">Search Links only</span>
+    </div>
+    <p class="hint">Each service ships an ordered seed list. An address you type here is yours: it is never replaced, even when it does not answer.</p>
+
+    <div class="row-line">
+      <div>
+        <label class="field-label" for="sciHubDomain">Sci-Hub</label>
+        <input type="text" id="sciHubDomain" placeholder="https://sci-hub.st" aria-describedby="sciHubState sciHubError">
+        <p class="error-slot" id="sciHubError" role="alert"></p>
+        <p class="state" id="sciHubState"></p>
+      </div>
+      <button type="button" id="sciHubUseSeed" hidden>Use seed</button>
+    </div>
+
+    <div class="row-line">
+      <div>
+        <label class="field-label" for="libgenDomain">Libgen</label>
+        <input type="text" id="libgenDomain" placeholder="https://libgen.li" aria-describedby="libgenState libgenError">
+        <p class="error-slot" id="libgenError" role="alert"></p>
+        <p class="state" id="libgenState"></p>
+      </div>
+      <button type="button" id="libgenUseSeed" hidden>Use seed</button>
+    </div>
+
+    <div class="row-line">
+      <div>
+        <label class="field-label" for="annasDomain">Anna's Archive</label>
+        <input type="text" id="annasDomain" placeholder="https://annas-archive.gl" aria-describedby="annasState annasError">
+        <p class="error-slot" id="annasError" role="alert"></p>
+        <p class="state" id="annasState"></p>
+      </div>
+      <button type="button" id="annasUseSeed" hidden>Use seed</button>
+    </div>
+
+    <div class="row-line">
+      <div>
+        <label class="field-label" for="zLibraryDomain">Z-Library</label>
+        <input type="text" id="zLibraryDomain" placeholder="https://z-library.im" aria-describedby="zLibraryState zLibraryError">
+        <p class="error-slot" id="zLibraryError" role="alert"></p>
+        <p class="state" id="zLibraryState">Cannot be checked automatically</p>
+      </div>
+      <button type="button" id="zLibraryUseSeed" hidden>Use seed</button>
+    </div>
+  </section>
+
+  <section class="group" aria-labelledby="keyHeading">
+    <h2 id="keyHeading">Gemini API key</h2>
+    <label class="field-label" for="apiKey">Key</label>
+    <input type="password" id="apiKey" placeholder="Paste a key from Google AI Studio" aria-describedby="apiKeyHint apiKeyError">
+    <p class="error-slot" id="apiKeyError" role="alert"></p>
+    <p class="hint" id="apiKeyHint">AI naming runs only when it is switched on in the popup. The key lives in session storage: Chrome forgets it when it closes and on every extension update.</p>
+  </section>
+
+  <section class="group" aria-labelledby="reportHeading">
+    <h2 id="reportHeading">Report issue</h2>
+    <p class="hint">Opens a GitHub issue in a new tab. The system log records a naming failure by style and reason only — never a DOI, a title, a URL or a filename.</p>
+    <button type="button" id="reportBtn">Compose the report</button>
+  </section>
+
+  <footer class="footer">
+    <button type="button" class="primary" id="saveBtn">Save settings</button>
+    <p class="status" id="status" role="status"></p>
+  </footer>
+
+  <script src="settings.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

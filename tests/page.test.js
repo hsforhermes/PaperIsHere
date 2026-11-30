@@ -120,3 +120,45 @@ test('scholar result pages feed the text record from the result snippets', () =>
     }));
     assert.equal(record.text, 'first result\n\nsecond result');
 });
+
+
+test('the record carries the citation quorum and the book/download-page shape', () => {
+    const rich = readPage(fakePage({
+        href: 'https://repository.example.org/item/42',
+        nodes: {
+            'meta[name="citation_title"]': { content: 'Social context ownership' },
+            'meta[name="citation_publication_date"]': { content: '2015' },
+            'meta[name="citation_author"]': { content: 'Belenzon, Sharon' }
+        }
+    }));
+    assert.equal(rich.citations, 3);
+    assert.equal(rich.book, false);
+
+    const book = readPage(fakePage({ href: 'https://libgen.li/ads.php?md5=abc', text: 'Title: A book' }));
+    assert.equal(book.book, true);
+
+    const article = readPage(fakePage({ href: 'https://libgen.li/index.php?req=book', text: 'Title: A book' }));
+    assert.equal(article.book, false);
+});
+
+test('a metadata-poor page carries no citation signals', () => {
+    assert.equal(readPage(fakePage({ text: 'just a page' })).citations, 0);
+});
+
+test('a licence-free guide page with one citation tag is below the quorum', () => {
+    const record = readPage(fakePage({
+        href: 'https://guides.example.org/how-to-cite',
+        nodes: { 'meta[name="citation_title"]': { content: 'How to cite' } }
+    }));
+    assert.equal(record.citations, 1);
+});
+
+test('a restored page keeps the viewer and restricted flags the gate reads', () => {
+    const record = readPage(fakePage({
+        href: 'https://journals.sagepub.com/doi/epdf/10.1177/0001',
+        text: 'Get access to the full version'
+    }));
+    assert.equal(record.viewer, true);
+    assert.equal(record.restricted, true);
+    assert.equal(record.pdfUrl, null);
+});

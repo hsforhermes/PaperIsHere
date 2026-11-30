@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PaperIsHere",
   "version": "2.5.0",
-  "description": "Typography-driven academic tool: Auto-rename PDFs via Crossref/Gemini, and find free PDFs via Unpaywall, Sci-Hub, and Libgen.",
+  "description": "Editorial, typography-led academic tool: saves the PDF the page can produce, and renames downloads via Crossref/Gemini.",
   "permissions": [
     "downloads",
     "storage",
@@ -13,8 +13,12 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "PaperIsHere Configuration",
+    "default_title": "PaperIsHere",
     "default_icon": "icon48.png"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   },
   "icons": {
     "16": "icon16.png",
@@ -32,6 +36,7 @@
       "js": [
         "page.js",
         "save.js",
+        "actions.js",
         "content.js"
       ]
     }

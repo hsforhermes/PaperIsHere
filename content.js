@@ -1,55 +1,52 @@
-// Page reading lives in page.js (loaded first). This file owns the FAB, menu and links.
-let pageInfo = { doi: null, isbn: null, title: null, text: "", pdfUrl: null, restricted: false, sciHub: false, viewer: isViewerPath(window.location) };
+// content.js — the in-page surface: one tab, one popover, one interceptor.
+// Page reading is page.js, the row model is actions.js, the save contract is save.js.
+// One pass per generation: rows are rebuilt from the resolved model and never appended by
+// an async callback, which is what used to duplicate the previous article's PDF row.
 
-function shouldShowFAB() {
-    if (hostMatches(window.location.hostname, IGNORED_HOSTS)) return false;
+let pageInfo = {
+    doi: null, isbn: null, title: null, text: '', pdfUrl: null,
+    restricted: false, sciHub: false, viewer: false, citations: 0, book: false
+};
+let currentDecision = null;
+let siteOverrides = {};
+let settingsCache = { fabEnabled: true, nexusBotUsername: NEXUS_DEFAULT_BOT };
+let generation = 0;
+let metadataRetries = 0;
+let retryTimer = null;
+const attemptedUrls = new Set();
 
-    const pathname = window.location.pathname.toLowerCase();
-    const href = window.location.href.toLowerCase();
+const EPUB_REDIRECT_HOSTS = ['journals.sagepub.com'];
+const METADATA_RETRY_LIMIT = 3;
+const RESOLVE_BOUND_MS = 800;
 
-    const hasDoi = !!pageInfo.doi;
-    const hasIsbn = !!pageInfo.isbn;
-    const hasPdfUrl = !!pageInfo.pdfUrl;
-    
-    const hasAcademicPath = pathname.includes('/doi/') || 
-                            pathname.includes('/article/') || 
-                            pathname.includes('/abs/') || 
-                            pathname.includes('/reader/') ||
-                            pathname.includes('/full/') ||
-                            pathname.includes('/epdf/') ||
-                            pathname.includes('/epub/') ||
-                            pathname.includes('/pdf/') ||
-                            href.includes('jstor.org/stable/');
-
-    const isOnPublisher = hostMatches(window.location.hostname, ACADEMIC_PUBLISHER_DOMAINS);
-    
-    if (hasDoi || hasIsbn || hasPdfUrl) {
-        return true;
-    }
-    
-    if (isOnPublisher && hasAcademicPath) {
-        return true;
-    }
-    
-    if (pageInfo.viewer) {
-        return true;
-    }
-
-    return false;
+function storageGet(keys) {
+    return new Promise((resolve) => {
+        try {
+            chrome.storage.local.get(keys, (res) => resolve(res || {}));
+        } catch (e) { resolve({}); }
+    });
 }
 
-if (window.location.href.includes('/doi/epub/')) {
+function overrideForHost() {
+    const key = normaliseHost(window.location.hostname);
+    const value = siteOverrides[key];
+    return value === 'on' || value === 'off' ? value : null;
+}
+
+function redirectScopedViewer() {
+    if (!EPUB_REDIRECT_HOSTS.some(host => hostMatches(window.location.hostname, [host]))) return;
+    if (!window.location.href.includes('/doi/epub/')) return;
     window.location.replace(window.location.href.replace('/doi/epub/', '/doi/epdf/'));
 }
 
-function extractSciHubPdfUrl() { 
+function extractSciHubPdfUrl() {
     let downloadUrl = window.location.href;
     const dlBtn = document.querySelector('.download a') || document.querySelector('#menu a[href*=".pdf"]');
-    const obj = document.querySelector('object[type="application/pdf"]');
+    const object = document.querySelector('object[type="application/pdf"]');
     const iframe = document.querySelector('iframe');
-    
+
     if (dlBtn && dlBtn.href) downloadUrl = dlBtn.href;
-    else if (obj && obj.data) downloadUrl = obj.data;
+    else if (object && object.data) downloadUrl = object.data;
     else if (iframe && iframe.src) downloadUrl = iframe.src;
 
     if (downloadUrl.startsWith('//')) downloadUrl = 'https:' + downloadUrl;
@@ -57,620 +54,563 @@ function extractSciHubPdfUrl() {
     return downloadUrl;
 }
 
-function extractLibgenDownloadUrl() { 
-    const getLinks = Array.from(document.querySelectorAll('a')).filter(a => {
-        const text = a.textContent.trim().toUpperCase();
-        return text === "GET" || text === "CLOUDFLARE" || text === "IPFS.IO" || text === "PINATA";
+function extractLibgenDownloadUrl() {
+    const links = Array.from(document.querySelectorAll('a')).filter(anchor => {
+        const text = anchor.textContent.trim().toUpperCase();
+        return text === 'GET' || text === 'CLOUDFLARE' || text === 'IPFS.IO' || text === 'PINATA';
     });
-    if (getLinks.length > 0) return getLinks[0].href;
-    return null;
+    return links.length > 0 ? links[0].href : null;
 }
 
-function buildLibgenSearchUrl(baseDomain, query) {
-    const encodedQuery = encodeURIComponent(query);
-    const cleanDomain = baseDomain.replace(/\/$/, "");
-    const format2Domains = ["libgen.li", "libgen.vg", "libgen.lc"];
-    const isFormat2 = format2Domains.some(domain => cleanDomain.includes(domain));
+// ---- The surface: one token set, one accessibility contract ----
 
-    if (isFormat2) {
-        return `${cleanDomain}/index.php?req=${encodedQuery}&columns%5B%5D=t&columns%5B%5D=a&columns%5B%5D=s&columns%5B%5D=y&columns%5B%5D=p&columns%5B%5D=i&objects%5B%5D=f&objects%5B%5D=e&objects%5B%5D=s&objects%5B%5D=a&objects%5B%5D=p&objects%5B%5D=w&topics%5B%5D=l&topics%5B%5D=c&topics%5B%5D=f&topics%5B%5D=a&topics%5B%5D=m&topics%5B%5D=r&topics%5B%5D=s&res=25&gmode=on&filesuns=all`;
+const SURFACE_STYLES = `
+    .root {
+        position: fixed;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 2147483647;
+        direction: ltr;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        color: #111;
+        font-size: 13px;
+        line-height: 1.35;
+        text-align: left;
     }
-    return `${cleanDomain}/search.php?req=${encodedQuery}`;
-}
-
-const directIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
-const sciHubIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>`;
-const nexusIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>`;
-const bookIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>`;
-const annasIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>`;
-
-const FAB_SAVE_LABELS = {
-    pending: `<span style="color:#7851A9;">⏳</span> AI NAMING...`,
-    saved: `<span style="color:green;">✔</span> SAVED!`,
-    failed: `<span style="color:red; font-size:10px;">✖ FAILED</span>`
-};
-
-const LINK_SAVE_LABELS = {
-    pending: `<span style="color:#7851A9; font-weight:bold; background:#f0f0f0; padding:2px 4px; border-radius:4px;">⏳ AI SAVING...</span>`,
-    saved: `<span style="color:green; font-weight:bold; background:#f0fff0; padding:2px 4px; border-radius:4px;">✔ SAVED!</span>`,
-    failed: `<span style="color:red; font-weight:bold; background:#fff0f0; padding:2px 4px; border-radius:4px;">✖ FAILED</span>`
-};
-
-function initiateDirectDownload(originalUrl, btnElement) {
-    let downloadUrl = originalUrl;
-    if (pageInfo.sciHub) {
-        downloadUrl = extractSciHubPdfUrl();
-    } else if (window.location.hostname.includes("libgen") && (window.location.pathname.includes("ads.php") || window.location.pathname.includes("get.php"))) {
-        const libgenDirectUrl = extractLibgenDownloadUrl();
-        if (libgenDirectUrl) downloadUrl = libgenDirectUrl;
+    .tab {
+        all: unset;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        background: #ffffff;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-left: none;
+        border-radius: 0 4px 4px 0;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 1px #ffffff;
+        color: #111;
+        cursor: pointer;
+        transition: background-color 120ms ease, color 120ms ease;
     }
-
-    directSave({ element: btnElement, url: downloadUrl, page: pageInfo, labels: FAB_SAVE_LABELS, logType: "UI_DOWNLOAD_FAIL" });
-}
-
-function createDownloadButton(title, url, iconHtml, actionType, buttonColor = "#000000", hoverColor = "#7851A9") {
-    const btn = document.createElement("a");
-    btn.className = "paperishere-btn";
-    if (actionType === "bypass") {
-        btn.href = "javascript:void(0);";
-        btn.dataset.paperishereBypass = "true";
-        btn.onclick = (e) => { e.preventDefault(); initiateDirectDownload(url, btn); };
-    } else if (actionType === "blank") {
-        btn.href = url;
-        btn.target = "_blank";
-        if (title.includes("Libgen")) btn.addEventListener('click', () => chrome.storage.local.set({ activeLibgenSearchContext: { doi: pageInfo.doi, isbn: pageInfo.isbn } }));
-    } else if (actionType === "native") {
-        btn.href = url;
-        btn.target = "_self";
+    .tab:hover { background: #f6f6f4; }
+    .tab:focus-visible { outline: 2px solid #7851A9; outline-offset: 2px; }
+    .tab[aria-expanded="true"] { color: #7851A9; }
+    .tab svg { display: block; width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .popover {
+        position: absolute;
+        left: 52px;
+        top: 0;
+        width: 280px;
+        background: #ffffff;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 4px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.04);
+        padding: 4px;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 160ms ease, transform 160ms ease;
+        transform: translateY(-4px);
     }
-
-    if (buttonColor !== "#000000") {
-        btn.style.boxShadow = `4px 4px 0px ${buttonColor}`;
+    .popover[data-open="true"] { opacity: 1; visibility: visible; transform: translateY(0); }
+    .row {
+        all: unset;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 44px;
+        padding: 4px 12px;
+        border-radius: 4px;
+        cursor: pointer;
+        color: #111;
+        transition: background-color 120ms ease;
     }
-    btn.innerHTML = `<span style="color:${hoverColor}; display:flex; align-items:center;">${iconHtml}</span> ${title}`;
-    return btn;
-}
+    .row:hover { background: #f6f6f4; }
+    .row:focus-visible { outline: 2px solid #7851A9; outline-offset: -2px; }
+    .row[data-state="unavailable"] { cursor: default; color: #8a8a8a; }
+    .row[data-state="unavailable"]:hover { background: transparent; }
+    .row-icon { flex: 0 0 auto; display: flex; align-items: center; color: #5b5b5b; }
+    .row[data-kind="save"] .row-icon { color: #7851A9; }
+    .row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .row-label {
+        font-size: 15px;
+        font-weight: 500;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .row-meta {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        color: #5b5b5b;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .row[data-state="unavailable"] .row-meta { color: #8a8a8a; }
+    .status {
+        position: absolute;
+        left: 52px;
+        top: 52px;
+        max-width: 280px;
+        font-size: 12px;
+        color: #5b5b5b;
+        background: #ffffff;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 4px;
+        padding: 4px 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .status[data-state="none"] { display: none; }
+    .status[data-state="saved"] { color: #1f6f3f; }
+    .status[data-state="failed"] { color: #b3261e; }
+    @media (prefers-reduced-motion: reduce) {
+        .tab, .popover, .row { transition: none; }
+    }
+`;
 
-const FABManager = {
-    state: {
-        enabled: true,
-        isMenuOpen: false,
-        wrapper: null,
-        shadow: null,
-        container: null,
-        fab: null,
-        menu: null,
-        resizeTimer: null,
-        currentBottom: 78,
-        listeners: null,
-        autoCloseTimer: null
-    },
+const TAB_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>`;
+const SAVE_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v10"></path><path d="M8 11l4 4 4-4"></path><path d="M5 20h14"></path></svg>`;
+const LINK_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 4h6v6"></path><path d="M20 4l-9 9"></path><path d="M10 5H5v14h14v-5"></path></svg>`;
 
-    AUTO_CLOSE_DELAY_MS: 15000,
+const Surface = {
+    host: null,
+    root: null,
+    shadow: null,
+    tab: null,
+    popover: null,
+    status: null,
+    rows: [],
+    isOpen: false,
 
-    clearAutoCloseTimer() {
-        if (this.state.autoCloseTimer) {
-            clearTimeout(this.state.autoCloseTimer);
-            this.state.autoCloseTimer = null;
-        }
-    },
+    mount() {
+        this.unmount();
 
-    startAutoCloseTimer() {
-        this.clearAutoCloseTimer();
-        this.state.autoCloseTimer = setTimeout(() => {
-            this.state.autoCloseTimer = null;
-            this.closeMenu();
-        }, this.AUTO_CLOSE_DELAY_MS);
-    },
+        const host = document.createElement('div');
+        host.id = 'paperishere-ui-wrapper';
+        host.style.cssText = 'all: initial; position: static; display: block;';
 
-    getShadowStyles() {
-        return `
-            *, *::before, *::after {
-                box-sizing: border-box !important;
-                margin: 0 !important;
-                padding: 0 !important;
-            }
-            .paperishere-container {
-                position: absolute !important;
-                bottom: 0 !important;
-                left: 0 !important;
-                display: flex !important;
-                flex-direction: column !important;
-                align-items: flex-start !important;
-                gap: 12px !important;
-                pointer-events: none !important;
-                width: max-content !important;
-                z-index: 2147483647 !important;
-            }
-            .paperishere-fab {
-                all: unset !important;
-                box-sizing: border-box !important;
-                width: 52px !important;
-                height: 48px !important;
-                background-color: #000000 !important;
-                color: #ffffff !important;
-                border: 2px solid #000000 !important;
-                border-left: none !important;
-                border-radius: 0 4px 4px 0 !important;
-                display: flex !important;
-                justify-content: center !important;
-                align-items: center !important;
-                cursor: pointer !important;
-                box-shadow: none !important;
-                transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
-                pointer-events: auto !important;
-                user-select: none !important;
-                outline: none !important;
-                opacity: 1 !important;
-                visibility: visible !important;
-                flex-shrink: 0 !important;
-            }
-            .paperishere-fab:hover {
-                background-color: #7851A9 !important;
-                border-color: #7851A9 !important;
-                color: #ffffff !important;
-                box-shadow: none !important;
-            }
-            .paperishere-fab.open {
-                background-color: #ffffff !important;
-                color: #000000 !important;
-                border-color: #000000 !important;
-                box-shadow: none !important;
-                transform: none !important;
-            }
-            .paperishere-fab svg {
-                display: block !important;
-                width: 24px !important;
-                height: 24px !important;
-                stroke: currentColor !important;
-                fill: none !important;
-                stroke-width: 2.5 !important;
-            }
-            .paperishere-menu {
-                display: flex !important;
-                flex-direction: column !important;
-                gap: 8px !important;
-                opacity: 0 !important;
-                visibility: hidden !important;
-                pointer-events: none !important;
-                transform: translateY(12px) scale(0.96) !important;
-                transform-origin: bottom left !important;
-                transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.18s !important;
-                align-items: flex-start !important;
-                margin-left: 10px !important;
-            }
-            .paperishere-menu.open {
-                opacity: 1 !important;
-                visibility: visible !important;
-                pointer-events: auto !important;
-                transform: translateY(0) scale(1) !important;
-            }
-            .paperishere-btn {
-                display: flex !important;
-                align-items: center !important;
-                gap: 10px !important;
-                background-color: #ffffff !important;
-                color: #000000 !important;
-                padding: 10px 16px !important;
-                border: 2px solid #000000 !important;
-                border-radius: 0px !important;
-                text-decoration: none !important;
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
-                font-weight: 800 !important;
-                font-size: 13px !important;
-                text-transform: uppercase !important;
-                letter-spacing: 0.5px !important;
-                box-shadow: 4px 4px 0px #000000 !important;
-                transition: all 0.15s ease !important;
-                pointer-events: auto !important;
-                cursor: pointer !important;
-                white-space: nowrap !important;
-                outline: none !important;
-                line-height: 1.2 !important;
-                user-select: none !important;
-            }
-            .paperishere-btn:hover {
-                background-color: #000000 !important;
-                color: #ffffff !important;
-                box-shadow: 4px 4px 0px #7851A9 !important;
-            }
-            .paperishere-btn svg {
-                flex-shrink: 0 !important;
-                display: block !important;
-            }
-            .paperishere-info-badge {
-                display: flex !important;
-                align-items: center !important;
-                gap: 10px !important;
-                background-color: #f9f9f9 !important;
-                color: #888888 !important;
-                padding: 10px 16px !important;
-                border: 2px dashed #cccccc !important;
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
-                font-weight: 800 !important;
-                font-size: 11px !important;
-                text-transform: uppercase !important;
-                pointer-events: auto !important;
-                white-space: nowrap !important;
-            }
-        `;
-    },
+        const shadow = host.attachShadow({ mode: 'open' });
+        const style = document.createElement('style');
+        style.textContent = SURFACE_STYLES;
+        shadow.appendChild(style);
 
-detectCollisions() {
-        if (!document.body) return 78;
+        const root = document.createElement('div');
+        root.className = 'root';
 
-        let maxObstructionHeight = 0;
-        const candidates = document.querySelectorAll('button, a, div, footer, aside, section, nav');
-        const limit = Math.min(candidates.length, 600);
+        const popover = document.createElement('div');
+        popover.className = 'popover';
+        popover.id = 'paperishere-popover';
+        popover.setAttribute('role', 'dialog');
+        popover.setAttribute('aria-label', 'PaperIsHere actions');
+        popover.dataset.open = 'false';
 
-        for (let i = 0; i < limit; i++) {
-            const el = candidates[i];
-            if (!el || el.id === 'paperishere-ui-wrapper' || (el.closest && el.closest('#paperishere-ui-wrapper'))) continue;
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = 'tab';
+        tab.setAttribute('aria-label', 'PaperIsHere actions');
+        tab.setAttribute('aria-expanded', 'false');
+        tab.setAttribute('aria-controls', 'paperishere-popover');
+        tab.innerHTML = TAB_ICON;
 
-            const style = window.getComputedStyle(el);
-            if (style.position !== 'fixed' && style.position !== 'sticky') continue;
-            if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) < 0.1) continue;
+        const status = document.createElement('div');
+        status.className = 'status';
+        status.setAttribute('role', 'status');
+        status.dataset.state = 'none';
 
-            const rect = el.getBoundingClientRect();
-            if (rect.width < 20 || rect.height < 15 || rect.height > 180) continue;
-            if (rect.width > window.innerWidth * 0.8 && rect.height > 100) continue;
+        root.appendChild(popover);
+        root.appendChild(tab);
+        root.appendChild(status);
+        shadow.appendChild(root);
+        document.body.appendChild(host);
 
-            const distanceFromBottom = window.innerHeight - rect.bottom;
-            if (distanceFromBottom > 80 || rect.top < window.innerHeight - 250) continue;
+        this.host = host;
+        this.root = root;
+        this.shadow = shadow;
+        this.tab = tab;
+        this.popover = popover;
+        this.status = status;
 
-            if (rect.left < 80 && rect.right > 0) {
-                const heightFromBottom = window.innerHeight - rect.top;
-                if (heightFromBottom > maxObstructionHeight && heightFromBottom < 220) {
-                    maxObstructionHeight = heightFromBottom;
-                }
-            }
-        }
-
-        if (maxObstructionHeight > 0) {
-            return Math.max(78, Math.min(maxObstructionHeight + 10, 220));
-        }
-        return 78;
-    },
-
-    updatePosition() {
-        if (!this.state.wrapper) return;
-
-        const targetBottom = this.detectCollisions();
-
-        if (Math.abs(this.state.currentBottom - targetBottom) > 2) {
-            this.state.currentBottom = targetBottom;
-            this.state.wrapper.style.bottom = `${targetBottom}px`;
-        }
-    },
-
-    closeMenu() {
-        this.clearAutoCloseTimer();
-        this.state.isMenuOpen = false;
-        if (this.state.menu) {
-            this.state.menu.classList.remove('open');
-        }
-        if (this.state.fab) {
-            this.state.fab.classList.remove('open');
-            this.state.fab.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
-            this.state.fab.setAttribute('aria-expanded', 'false');
-        }
-    },
-
-    openMenu() {
-        this.state.isMenuOpen = true;
-        this.state.menu.classList.add('open');
-        this.state.fab.classList.add('open');
-        this.state.fab.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
-        this.state.fab.setAttribute('aria-expanded', 'true');
-        this.startAutoCloseTimer();
-    },
-
-    toggleMenu() {
-        if (this.state.isMenuOpen) {
-            this.closeMenu();
-        } else {
-            this.openMenu();
-        }
-    },
-
-    create() {
-        this.destroy();
-
-        const wrapper = document.createElement('div');
-        wrapper.id = 'paperishere-ui-wrapper';
-        wrapper.style.cssText = 'position:fixed !important; bottom:78px !important; left:0px !important; z-index:2147483647 !important; width:0px !important; height:0px !important; overflow:visible !important; pointer-events:none !important; margin:0 !important; padding:0 !important; border:none !important;';
-
-        const shadow = wrapper.attachShadow({ mode: 'open' });
-
-        const styleEl = document.createElement('style');
-        styleEl.textContent = this.getShadowStyles();
-        shadow.appendChild(styleEl);
-
-        const container = document.createElement('div');
-        container.className = 'paperishere-container';
-
-        const menu = document.createElement('div');
-        menu.id = 'paperishere-ui-menu';
-        menu.className = 'paperishere-menu';
-
-        const fab = document.createElement('button');
-        fab.id = 'paperishere-fab';
-        fab.className = 'paperishere-fab';
-        fab.setAttribute('aria-label', 'Open PaperIsHere menu');
-        fab.setAttribute('aria-expanded', 'false');
-        fab.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
-
-        fab.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.toggleMenu();
+        tab.addEventListener('click', (event) => {
+            event.stopPropagation();
+            this.toggle();
         });
 
-        fab.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && this.state.isMenuOpen) {
-                e.preventDefault();
-                this.closeMenu();
-            }
-        });
-
-        const resetInactivity = () => {
-            if (this.state.isMenuOpen) this.startAutoCloseTimer();
-        };
-        menu.addEventListener('mouseenter', resetInactivity);
-        menu.addEventListener('click', resetInactivity);
-        menu.addEventListener('focusin', resetInactivity);
-        fab.addEventListener('mouseenter', resetInactivity);
-
-        container.appendChild(menu);
-        container.appendChild(fab);
-        shadow.appendChild(container);
-        document.body.appendChild(wrapper);
-
-        this.state.wrapper = wrapper;
-        this.state.shadow = shadow;
-        this.state.container = container;
-        this.state.fab = fab;
-        this.state.menu = menu;
-        this.state.currentBottom = 28;
-
-        this.populateMenu();
-        this.updatePosition();
-        this.attachEventListeners();
-    },
-
-    populateMenu() {
-        if (!this.state.menu) return;
-        this.state.menu.innerHTML = '';
-
-        const isLibgenDownloadPage = window.location.hostname.includes("libgen") && (window.location.pathname.includes("ads.php") || window.location.pathname.includes("get.php"));
-
-        if (pageInfo.pdfUrl && !pageInfo.viewer) {
-            const btn = createDownloadButton("Save PDF (Direct)", pageInfo.pdfUrl, directIcon, "bypass", "#000000", "#10B981");
-            btn.style.order = "1";
-            this.state.menu.appendChild(btn);
-        } else if (pageInfo.pdfUrl && pageInfo.viewer) {
-            const infoBtn = document.createElement("div");
-            infoBtn.className = "paperishere-info-badge";
-            infoBtn.style.order = "1";
-            infoBtn.innerHTML = `<span style="color:#888; display:flex; align-items:center;">${directIcon}</span> USE SITE'S NATIVE PDF BUTTON ↗`;
-            this.state.menu.appendChild(infoBtn);
-        }
-
-        if (pageInfo.doi && !pageInfo.viewer) {
-            chrome.runtime.sendMessage({ action: "checkUnpaywall", doi: pageInfo.doi }, (response) => {
-                if (response && response.url) {
-                    const btn = createDownloadButton("Save PDF (Unpaywall)", response.url, directIcon, "bypass", "#000000", "#10B981");
-                    btn.style.order = "2";
-                    this.state.menu.appendChild(btn);
-                }
-            });
-        }
-
-        const scholarQuery = pageInfo.doi || pageInfo.isbn || pageInfo.title;
-        if (scholarQuery) {
-            const btn = createDownloadButton("Search in Scholar", `https://scholar.google.com/scholar?q=${encodeURIComponent(scholarQuery)}`, directIcon, "blank");
-            btn.style.order = "3";
-            this.state.menu.appendChild(btn);
-        }
-
-        chrome.storage.local.get(['sciHubDomain', 'libgenDomain', 'annasDomain', 'nexusBotUsername'], (domains) => {
-            if (pageInfo.doi) {
-                const btn = pageInfo.sciHub ? createDownloadButton("Save PDF", extractSciHubPdfUrl(), sciHubIcon, "bypass") : createDownloadButton("Get PDF (Sci-Hub)", `${domains.sciHubDomain || "https://sci-hub.st"}/${pageInfo.doi}`, sciHubIcon, "blank");
-                btn.style.order = "4";
-                this.state.menu.appendChild(btn);
-            }
-
-            if (pageInfo.doi || pageInfo.isbn || pageInfo.title) {
-                const nexusTarget = pageInfo.doi || pageInfo.isbn || pageInfo.title;
-                const btn = createDownloadButton("Search in Nexus (Telegram)", `https://t.me/${domains.nexusBotUsername || "sks7777777nexusbot"}?text=${encodeURIComponent(nexusTarget)}`, nexusIcon, "blank", "#000000", "#24A1DE");
-                btn.style.order = "5";
-                this.state.menu.appendChild(btn);
-            }
-
-            const bookSearchQuery = pageInfo.isbn || pageInfo.doi || pageInfo.title;
-            if (bookSearchQuery && !isLibgenDownloadPage) {
-                const libgenUrl = domains.libgenDomain || "https://libgen.li";
-                const dynamicSearchUrl = buildLibgenSearchUrl(libgenUrl, bookSearchQuery);
-                const btn = createDownloadButton("Search Libgen (Books)", dynamicSearchUrl, bookIcon, "blank");
-                btn.style.order = "6";
-                this.state.menu.appendChild(btn);
-            }
-
-            if (bookSearchQuery && !isLibgenDownloadPage) {
-                let annasBase = domains.annasDomain || "https://annas-archive.org";
-                try { annasBase = new URL(annasBase).origin; } catch(e) {}
-                const annasQuery = bookSearchQuery.replace(/^10\.\d+\//, '').replace(/[/.]/g, '');
-                const cleanQuery = encodeURIComponent(annasQuery);
-                const annasUrl = `${annasBase}/s/${cleanQuery}?`;
-                const btn = createDownloadButton("Search Anna's Archive", annasUrl, annasIcon, "blank", "#000000", "#FF6B6B");
-                btn.style.order = "7";
-                this.state.menu.appendChild(btn);
-            }
-
-            if (isLibgenDownloadPage && extractLibgenDownloadUrl()) {
-                const btn = createDownloadButton("Save PDF (Libgen)", extractLibgenDownloadUrl(), bookIcon, "native");
-                btn.style.order = "8";
-                this.state.menu.appendChild(btn);
-            }
+        popover.addEventListener('keydown', (event) => {
+            if (event.key !== 'Tab') return;
+            const items = this.focusables();
+            if (!items.length) return;
+            const last = items[items.length - 1];
+            if (!event.shiftKey && event.target === last) this.close(false);
         });
     },
 
-    attachEventListeners() {
-        const outsideClickHandler = (e) => {
-            if (!this.state.isMenuOpen) return;
-            const path = e.composedPath ? e.composedPath() : [];
-            const hitInteractive = path.some(node => node && node.classList &&
-                (node.classList.contains('paperishere-fab') ||
-                 node.classList.contains('paperishere-btn') ||
-                 node.classList.contains('paperishere-info-badge')));
-            if (!hitInteractive) this.closeMenu();
-        };
-
-        const escapeHandler = (e) => {
-            if (e.key === 'Escape' && this.state.isMenuOpen) {
-                this.closeMenu();
-            }
-        };
-
-        const resizeHandler = () => {
-            if (this.state.resizeTimer) return;
-            this.state.resizeTimer = requestAnimationFrame(() => {
-                this.updatePosition();
-                this.state.resizeTimer = null;
-            });
-        };
-
-        const visibilityHandler = () => {
-            if (document.hidden) {
-                this.closeMenu();
-            }
-        };
-
-        document.addEventListener('click', outsideClickHandler);
-        document.addEventListener('keydown', escapeHandler);
-        document.addEventListener('visibilitychange', visibilityHandler);
-        window.addEventListener('resize', resizeHandler);
-        window.addEventListener('scroll', resizeHandler, { passive: true });
-
-        this.state.listeners = {
-            outsideClick: outsideClickHandler,
-            escape: escapeHandler,
-            resize: resizeHandler,
-            visibility: visibilityHandler
-        };
+    unmount() {
+        if (this.host && this.host.parentNode) this.host.remove();
+        this.host = null;
+        this.root = null;
+        this.shadow = null;
+        this.tab = null;
+        this.popover = null;
+        this.status = null;
+        this.rows = [];
+        this.isOpen = false;
     },
 
-    detachEventListeners() {
-        if (this.state.listeners) {
-            document.removeEventListener('click', this.state.listeners.outsideClick);
-            document.removeEventListener('keydown', this.state.listeners.escape);
-            document.removeEventListener('visibilitychange', this.state.listeners.visibility);
-            window.removeEventListener('resize', this.state.listeners.resize);
-            window.removeEventListener('scroll', this.state.listeners.resize);
-            this.state.listeners = null;
-        }
+    focusables() {
+        if (!this.popover) return [];
+        return Array.from(this.popover.querySelectorAll('button:not([disabled])'));
     },
 
-    update(newSettings) {
-        const enabledChanged = newSettings.fabEnabled !== undefined && newSettings.fabEnabled !== this.state.enabled;
-
-        if (newSettings.fabEnabled !== undefined) {
-            this.state.enabled = newSettings.fabEnabled;
-        }
-
-        if (!this.state.enabled) {
-            this.destroy();
+    setStatus(state, text) {
+        if (!this.status) return;
+        if (!text) {
+            this.status.dataset.state = 'none';
+            this.status.textContent = '';
             return;
         }
+        this.status.dataset.state = state === 'failed' ? 'failed' : state === 'saved' ? 'saved' : 'idle';
+        this.status.textContent = text;
+    },
 
-        if (enabledChanged) {
-            this.create();
+    render(rows) {
+        if (!this.popover) return;
+        this.popover.textContent = '';
+        this.rows = rows;
+
+        for (const row of rows) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'row';
+            button.dataset.kind = row.kind;
+            button.dataset.state = row.state;
+            button.dataset.action = row.id;
+            if (row.state === 'unavailable') {
+                button.disabled = true;
+                button.setAttribute('aria-disabled', 'true');
+            } else {
+                button.addEventListener('click', () => this.activate(row, button));
+            }
+
+            const icon = document.createElement('span');
+            icon.className = 'row-icon';
+            icon.innerHTML = row.kind === 'save' ? SAVE_ICON : LINK_ICON;
+
+            const text = document.createElement('span');
+            text.className = 'row-text';
+            const label = document.createElement('span');
+            label.className = 'row-label';
+            label.textContent = row.label;
+            text.appendChild(label);
+
+            if (row.meta) {
+                const metaEl = document.createElement('span');
+                metaEl.className = 'row-meta';
+                metaEl.textContent = row.meta;
+                text.appendChild(metaEl);
+            }
+
+            button.appendChild(icon);
+            button.appendChild(text);
+            this.popover.appendChild(button);
         }
     },
 
-    destroy() {
-        this.detachEventListeners();
-        this.clearAutoCloseTimer();
-
-        if (this.state.resizeTimer) {
-            cancelAnimationFrame(this.state.resizeTimer);
-            this.state.resizeTimer = null;
+    activate(row, button) {
+        if (row.kind === 'link') {
+            this.close();
+            window.open(row.url, '_blank', 'noopener');
+            return;
         }
+        directSave({
+            element: button,
+            url: row.url,
+            page: pageInfo,
+            logType: row.id === 'libgenSave' ? 'LIBGEN_SAVE_FAIL' : 'UI_DOWNLOAD_FAIL',
+            onStatus: (state, text) => this.setStatus(state, text),
+            env: { attempted: attemptedUrls }
+        });
+    },
 
-        if (this.state.wrapper && this.state.wrapper.parentNode) {
-            this.state.wrapper.remove();
+    open() {
+        if (!this.popover || !this.tab) return;
+        this.isOpen = true;
+        this.popover.dataset.open = 'true';
+        this.tab.setAttribute('aria-expanded', 'true');
+        this.clampToViewport();
+
+        const items = this.focusables();
+        if (items.length) items[0].focus();
+        else this.tab.focus();
+    },
+
+    // One measurement at open, never a per-scroll collision frame: the tab sits at the
+    // vertical centre, which is outside the bottom-left band where cookie banners live.
+    clampToViewport() {
+        if (!this.popover) return;
+        this.popover.style.top = '0px';
+        const rect = this.popover.getBoundingClientRect();
+        const margin = 16;
+        let offset = 0;
+        if (rect.bottom > window.innerHeight - margin) offset = window.innerHeight - margin - rect.bottom;
+        if (rect.top + offset < margin) offset = margin - rect.top;
+        this.popover.style.top = `${Math.round(offset)}px`;
+    },
+
+    close(returnFocus) {
+        if (!this.isOpen) return;
+        this.isOpen = false;
+        if (this.popover) this.popover.dataset.open = 'false';
+        if (this.tab) {
+            this.tab.setAttribute('aria-expanded', 'false');
+            if (returnFocus) this.tab.focus();
         }
+    },
 
-        this.state.wrapper = null;
-        this.state.shadow = null;
-        this.state.container = null;
-        this.state.fab = null;
-        this.state.menu = null;
-        this.state.isMenuOpen = false;
+    toggle() {
+        if (this.isOpen) this.close(true);
+        else this.open();
     }
 };
 
-function injectButtons() {
-    if (IGNORED_HOSTS.some(h => window.location.hostname.includes(h))) return;
+// ---- One pass per generation ----
 
-    const isLibgenDownloadPage = window.location.hostname.includes("libgen") && (window.location.pathname.includes("ads.php") || window.location.pathname.includes("get.php"));
-    if (!shouldShowFAB() && !isLibgenDownloadPage) return;
+function sendMessage(message) {
+    return new Promise((resolve) => {
+        try {
+            chrome.runtime.sendMessage(message, (response) => {
+                if (chrome.runtime.lastError) { resolve(null); return; }
+                resolve(response || null);
+            });
+        } catch (e) { resolve(null); }
+    });
+}
 
-    if (FABManager.state.enabled) {
-        FABManager.create();
+function withinBound(ms, promise, fallback) {
+    return Promise.race([
+        promise.catch(() => fallback),
+        new Promise((resolve) => setTimeout(() => resolve(fallback), ms))
+    ]);
+}
+
+async function resolveDomains() {
+    const reply = await sendMessage({ action: 'getLibraryDomains' });
+    if (reply && reply.domains) return reply.domains;
+    const stored = await storageGet(['libraryDomains']);
+    return stored.libraryDomains || {};
+}
+
+async function resolveOpenAccess() {
+    if (!pageInfo.doi || pageInfo.restricted || pageInfo.viewer) return { url: null, checked: true };
+    const reply = await sendMessage({ action: 'checkUnpaywall', doi: pageInfo.doi });
+    return { url: (reply && reply.url) || null, checked: true };
+}
+
+async function renderSurface(decision) {
+    const pass = ++generation;
+
+    let domains = {};
+    let openAccess = { url: null };
+    const resolved = await withinBound(RESOLVE_BOUND_MS, Promise.all([resolveDomains(), resolveOpenAccess()]), null);
+    if (resolved) {
+        domains = resolved[0] || {};
+        openAccess = resolved[1] || openAccess;
+    } else {
+        const stored = await storageGet(['libraryDomains']);
+        domains = stored.libraryDomains || {};
+    }
+
+    // A reply whose generation is stale is dropped, never appended.
+    if (pass !== generation) return;
+    if (!currentDecision || !currentDecision.surface) return;
+
+    const record = Object.assign({}, pageInfo, { libgenDownloadUrl: extractLibgenDownloadUrl() });
+    const rows = buildActions(record, {
+        nexusBot: settingsCache.nexusBotUsername,
+        openAccessUrl: openAccess.url
+    }, domains);
+
+    if (pageInfo.sciHub) {
+        for (const row of rows) {
+            if (row.id !== 'sciHub') continue;
+            row.kind = 'save';
+            row.label = 'Save PDF (Sci-Hub)';
+            row.url = extractSciHubPdfUrl();
+        }
+    }
+
+    if (!Surface.host) Surface.mount();
+    Surface.render(rows);
+}
+
+// ---- Lifecycle ----
+
+function teardown() {
+    generation++;
+    Surface.unmount();
+}
+
+function metadataGateOpen(page) {
+    return page.citations >= CITATION_QUORUM || isPublisherPage(window.location) ||
+        page.viewer || page.book || !!page.sciHub;
+}
+
+async function initializeExtension() {
+    redirectScopedViewer();
+
+    const settings = await storageGet(['fabEnabled', 'siteOverrides', 'nexusBotUsername']);
+    settingsCache = {
+        fabEnabled: settings.fabEnabled !== false,
+        nexusBotUsername: settings.nexusBotUsername || NEXUS_DEFAULT_BOT
+    };
+    siteOverrides = settings.siteOverrides || {};
+
+    if (!settingsCache.fabEnabled) {
+        disarmInterceptor();
+        teardown();
+        return;
+    }
+
+    const page = readPage({ document: document, location: window.location });
+    pageInfo = page;
+    const decision = decide(page, overrideForHost());
+    currentDecision = decision;
+
+    if (decision.store) {
+        try {
+            chrome.runtime.sendMessage({ action: 'storeMetadata', doi: page.doi, isbn: page.isbn, text: page.text, title: page.title });
+        } catch (e) {}
+    }
+
+    if (decision.intercept) armInterceptor();
+    else disarmInterceptor();
+
+    if (!decision.surface) {
+        teardown();
+        // Bounded retries: metadata often arrives after first paint, but never forever.
+        if (!floorReason(window.location) && !metadataGateOpen(page) && metadataRetries < METADATA_RETRY_LIMIT) {
+            metadataRetries++;
+            if (retryTimer) clearTimeout(retryTimer);
+            retryTimer = setTimeout(() => { retryTimer = null; initializeExtension(); }, 1000);
+        }
+        return;
+    }
+
+    metadataRetries = 0;
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    await renderSurface(decision);
+}
+
+// The capture-phase interceptor is armed only where the page can honour a save.
+let interceptorArmed = false;
+
+function isPdfLink(anchor) {
+    const href = (anchor.href || '').toLowerCase();
+    const text = (anchor.innerText || '').toLowerCase();
+    const isScholarSite = window.location.hostname.includes('scholar.google.com');
+
+    if (!isScholarSite && (href.includes('academia.edu') || href.includes('researchgate.net'))) return false;
+
+    const isPdfText = text.includes('download pdf') || text.includes('save pdf') ||
+        text.trim() === 'pdf' || text.includes('[pdf]');
+    const hasPdfShape = href.endsWith('.pdf') || href.includes('.pdf?') ||
+        href.includes('/doi/pdf/') || href.includes('/doi/epdf/');
+
+    if (hasPdfShape) return true;
+    if (!isPdfText) return false;
+
+    try {
+        return window.location.hostname === new URL(anchor.href, window.location.origin).hostname;
+    } catch (e) {
+        return false;
     }
 }
 
-let metadataRetryTimer = null;
+function handleIntercept(event) {
+    if (!currentDecision || !currentDecision.intercept) return;
+    if (event.target.closest && event.target.closest('#paperishere-ui-wrapper')) return;
 
-function initializeExtension() {
-    if (IGNORED_HOSTS.some(h => window.location.hostname.includes(h))) return;
+    const anchor = event.target.closest && event.target.closest('a');
+    if (!anchor || !anchor.href) return;
+    if (anchor.dataset && (anchor.dataset.paperishere || anchor.dataset.paperishereBypass === 'true')) return;
+    if (pageInfo.sciHub || window.location.hostname.includes('libgen')) return;
+    if (pageInfo.restricted) return;
+    if (!isPdfLink(anchor)) return;
 
-    try {
-        chrome.storage.local.get(['fabEnabled'], (settings) => {
-            const enabled = settings.fabEnabled !== undefined ? settings.fabEnabled : true;
-            FABManager.state.enabled = enabled;
+    event.preventDefault();
+    event.stopPropagation();
 
-            if (!enabled) {
-                FABManager.destroy();
-                return;
-            }
-
-            pageInfo = readPage({ document, location });
-
-            const isLibgenDownloadPage = window.location.hostname.includes("libgen") && (window.location.pathname.includes("ads.php") || window.location.pathname.includes("get.php"));
-
-            const gatingResult = !pageInfo.doi && !pageInfo.isbn && !pageInfo.pdfUrl && !isLibgenDownloadPage && !pageInfo.viewer;
-
-            if (gatingResult) {
-                if (!metadataRetryTimer) {
-                    metadataRetryTimer = setTimeout(() => {
-                        metadataRetryTimer = null;
-                        initializeExtension();
-                    }, 1000);
-                }
-                return;
-            }
-
-            if (metadataRetryTimer) {
-                clearTimeout(metadataRetryTimer);
-                metadataRetryTimer = null;
-            }
-
-            try {
-                chrome.runtime.sendMessage({ action: "storeMetadata", doi: pageInfo.doi, isbn: pageInfo.isbn, text: pageInfo.text, title: pageInfo.title });
-            } catch (e) {}
-
-            injectButtons();
-        });
-    } catch (e) {}
+    directSave({
+        element: anchor,
+        url: anchor.href,
+        page: pageInfo,
+        logType: 'INTERCEPTOR_FAIL',
+        marker: 'attribute',
+        onStatus: (state, text) => Surface.setStatus(state, text),
+        env: { attempted: attemptedUrls }
+    });
 }
+
+function armInterceptor() {
+    if (interceptorArmed) return;
+    interceptorArmed = true;
+    document.addEventListener('click', handleIntercept, true);
+}
+
+function disarmInterceptor() {
+    if (!interceptorArmed) return;
+    interceptorArmed = false;
+    document.removeEventListener('click', handleIntercept, true);
+}
+
+// ---- Global listeners ----
+
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && Surface.isOpen) {
+        event.preventDefault();
+        Surface.close(true);
+    }
+}, true);
+
+document.addEventListener('pointerdown', (event) => {
+    if (!Surface.isOpen) return;
+    const path = event.composedPath ? event.composedPath() : [];
+    if (!path.includes(Surface.host)) Surface.close();
+}, true);
+
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) Surface.close();
+});
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local') return;
-    if ('fabEnabled' in changes) {
-        FABManager.update({ fabEnabled: changes.fabEnabled.newValue });
+    if ('fabEnabled' in changes || 'siteOverrides' in changes || 'nexusBotUsername' in changes) {
+        Surface.close();
+        initializeExtension();
     }
 });
+
+function setupMutationObserver() {
+    if (!document.body) return;
+    let lastKnownUrl = window.location.href;
+    let debounce = null;
+    new MutationObserver(() => {
+        if (window.location.href === lastKnownUrl) return;
+        lastKnownUrl = window.location.href;
+        Surface.close();
+        generation++;
+        attemptedUrls.clear();        if (debounce) clearTimeout(debounce);
+        debounce = setTimeout(() => { debounce = null; initializeExtension(); }, 800);
+    }).observe(document.body, { childList: true, subtree: true });
+}
 
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
@@ -681,55 +621,3 @@ if (document.readyState === 'loading') {
     initializeExtension();
     setupMutationObserver();
 }
-
-function setupMutationObserver() {
-    if (!document.body) return;
-    let lastKnownUrl = location.href;
-    new MutationObserver(() => {
-        if (location.href !== lastKnownUrl) {
-            lastKnownUrl = location.href;
-            setTimeout(initializeExtension, 800);
-        }
-    }).observe(document.body, { childList: true, subtree: true });
-}
-
-document.addEventListener('click', function(e) {
-    if (e.target.closest && e.target.closest('#paperishere-ui-wrapper')) return;
-
-    const aTag = e.target.closest('a');
-    if (!aTag || !aTag.href) return;
-    
-    if (aTag.dataset && aTag.dataset.paperishereBypass === "true") return;
-
-    const href = aTag.href.toLowerCase();
-    const isScholarSite = window.location.hostname.includes('scholar.google.com');
-    const isLibgenSite = window.location.hostname.includes('libgen');
-    
-    if (!isScholarSite && (href.includes('academia.edu') || href.includes('researchgate.net'))) {
-        return; 
-    }
-    
-    const isPdfText = aTag.innerText.toLowerCase().includes('download pdf') || 
-                      aTag.innerText.toLowerCase().includes('save pdf') || 
-                      aTag.innerText.toLowerCase().trim() === 'pdf' ||
-                      aTag.innerText.toLowerCase().includes('[pdf]');
-                      
-    const hasPdfUrlShape = href.endsWith('.pdf') || href.includes('.pdf?') || href.includes('/doi/pdf/') || href.includes('/doi/epdf/');
-    let isSameOriginPdfText = false;
-    if (isPdfText) {
-        try { isSameOriginPdfText = (window.location.hostname === new URL(aTag.href, window.location.origin).hostname); } catch (e) {}
-    }
-    const isPdfLink = hasPdfUrlShape || (isPdfText && (hostMatches(window.location.hostname, ACADEMIC_PUBLISHER_DOMAINS) || isSameOriginPdfText));
-    
-    const isScholarPdf = isScholarSite && 
-                         (aTag.querySelector('.gs_ctg2') || aTag.closest('.gs_or_ggsm'));
-
-    if ((isPdfLink || isScholarPdf) && href.startsWith('http')) {
-        if (pageInfo.sciHub || isLibgenSite) return;
-
-        e.preventDefault();
-        e.stopPropagation();
-
-        directSave({ element: aTag, url: aTag.href, page: pageInfo, labels: LINK_SAVE_LABELS, logType: "INTERCEPTOR_FAIL" });
-    }
-}, true);

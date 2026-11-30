@@ -1,6 +1,7 @@
-// page.js — reads one page into one metadata record.
-// Loaded before content.js in the same content-script scope.
-// Interface: readPage({ document, location }) → { doi, isbn, title, text, pdfUrl, restricted, sciHub, viewer }
+// page.js — reads one page into one metadata record, and decides what the extension may do with it.
+// Loaded before save.js, actions.js and content.js in the same content-script scope.
+// Interface: readPage({ document, location }) → { doi, isbn, title, text, pdfUrl, restricted, sciHub, viewer, citations, book }
+//            decide(page, override) → { read, store, surface, rows, intercept, badge, control }
 // Real page and the hand-built fake in tests/page.test.js are the two adapters. Keep page access in here.
 
 const IGNORED_HOSTS = ['gemini.google.com', 'chatgpt.com', 'chat.openai.com', 'claude.ai', 'perplexity.ai'];
@@ -79,7 +80,10 @@ function cleanDoi(raw) {
 }
 
 function bodyOf(page) {
-    return page.document.body || { textContent: '', innerText: '' };
+    const body = page.document.body;
+    const textContent = (body && body.textContent) || '';
+    const innerText = (body && typeof body.innerText === 'string') ? body.innerText : textContent;
+    return { textContent: textContent, innerText: innerText };
 }
 
 function firstMeta(page, selectors) {
@@ -265,6 +269,156 @@ function readPage(page) {
         pdfUrl: extractNativePdfUrl(page, doi, restricted),
         restricted: restricted,
         sciHub: isSciHubPage(page),
-        viewer: isViewerPath(page.location)
+        viewer: isViewerPath(page.location),
+        citations: countCitationSignals(page),
+        book: isBookDownloadPage(page.location),
+        location: page.location
+    };
+}
+
+// ---- Activation: a metadata gate, then a display gate ----
+// The Highwire citation_* quorum is the primary activator on any domain. The publisher
+// allowlist plus an academic path is a booster only: URL shape never activates alone.
+
+const CITATION_QUORUM = 2;
+
+const CITATION_META_SELECTORS = [
+    'meta[name="citation_title"]',
+    'meta[name="citation_doi"]',
+    'meta[name="citation_author"]',
+    'meta[name="citation_publication_date"]',
+    'meta[name="citation_journal_title"]',
+    'meta[name="citation_pdf_url"]',
+    'meta[name="citation_isbn"]',
+    'meta[name="citation_volume"]',
+    'meta[name="citation_firstpage"]',
+    'meta[name="citation_issn"]'
+];
+
+const ACADEMIC_PATH_SHAPES = ['/doi/', '/article/', '/abs/', '/reader/', '/full/', '/epdf/', '/epub/', '/pdf/'];
+
+const REASON = {
+    paywall: 'Paywalled — no direct PDF',
+    viewer: "Viewer page — use the site's button",
+    noPdf: 'No PDF on this page',
+    noDoi: 'No DOI found',
+    noMetadata: 'No metadata found'
+};
+
+function countCitationSignals(page) {
+    return CITATION_META_SELECTORS.filter(selector => !!page.document.querySelector(selector)).length;
+}
+
+function isBookDownloadPage(location) {
+    const host = (location.hostname || '').toLowerCase();
+    const path = (location.pathname || '').toLowerCase();
+    return host.includes('libgen') && (path.includes('ads.php') || path.includes('get.php'));
+}
+
+function isAcademicPath(location) {
+    const path = (location.pathname || '').toLowerCase();
+    if (ACADEMIC_PATH_SHAPES.some(shape => path.includes(shape))) return true;
+    return String(location.href || '').toLowerCase().includes('jstor.org/stable/');
+}
+
+function isPublisherPage(location) {
+    return hostMatches(location.hostname, ACADEMIC_PUBLISHER_DOMAINS) && isAcademicPath(location);
+}
+
+function normaliseHost(hostname) {
+    return String(hostname || '').toLowerCase().replace(/^www\./, '');
+}
+
+// The floor the site override cannot lift: AI-chat hosts and anything that is not a web page.
+function floorReason(location) {
+    if (!/^https?:/i.test(String(location.href || ''))) {
+        return 'Not offered here: this page is outside the extension';
+    }
+    if (hostMatches(location.hostname, IGNORED_HOSTS)) {
+        return 'Not offered here: AI chat sites are outside the extension';
+    }
+    return null;
+}
+
+// What each row can honour on this page, and the reason it cannot. Page-only: no settings,
+// no domains, no network. buildActions() adds the destination and drops the unavailable rows.
+function rowAvailability(page) {
+    const query = page.isbn || page.doi || page.title || null;
+    const books = !!query && !page.book;
+    const bookReason = page.book ? 'Suppressed on this page' : REASON.noMetadata;
+
+    const direct = page.restricted
+        ? { available: false, reason: REASON.paywall }
+        : page.pdfUrl
+            ? { available: true, reason: null }
+            : { available: false, reason: page.viewer ? REASON.viewer : REASON.noPdf };
+
+    const unpaywall = page.restricted
+        ? { available: false, reason: REASON.paywall }
+        : !page.doi
+            ? { available: false, reason: REASON.noDoi }
+            : page.viewer
+                ? { available: false, reason: REASON.viewer }
+                : { available: true, reason: null };
+
+    return {
+        direct: direct,
+        unpaywall: unpaywall,
+        scholar: { available: !!query, reason: REASON.noMetadata },
+        sciHub: { available: !!page.doi, reason: REASON.noDoi },
+        nexus: { available: !!query, reason: REASON.noMetadata },
+        libgen: { available: books, reason: bookReason },
+        annas: { available: books, reason: bookReason },
+        zLibrary: { available: books, reason: bookReason },
+        libgenSave: { available: !!page.book, reason: page.book ? null : REASON.noPdf }
+    };
+}
+
+function availableRows(availability) {
+    return Object.keys(availability).filter(key => availability[key].available);
+}
+
+// The whole activation contract. `override` is 'on', 'off' or null (automatic).
+function decide(page, override) {
+    const floor = floorReason(page.location);
+    const availability = rowAvailability(page);
+
+    if (floor) {
+        return {
+            read: false, store: false, surface: false, rows: [], intercept: false, badge: '',
+            control: { enabled: false, reason: floor }
+        };
+    }
+
+    if (override === 'off') {
+        return {
+            read: false, store: false, surface: false, rows: [], intercept: false, badge: 'OFF',
+            control: { enabled: true, reason: null }
+        };
+    }
+
+    if (override === 'on') {
+        return {
+            read: true,
+            store: !!(page.doi || page.isbn),
+            surface: true,
+            rows: availableRows(availability),
+            intercept: !page.restricted,
+            badge: 'ON',
+            control: { enabled: true, reason: null }
+        };
+    }
+
+    const metadata = page.citations >= CITATION_QUORUM;
+    const surface = metadata || isPublisherPage(page.location) || page.viewer || page.book || !!page.sciHub;
+
+    return {
+        read: surface,
+        store: surface && !!(page.doi || page.isbn),
+        surface: surface,
+        rows: surface ? availableRows(availability) : [],
+        intercept: surface && !page.restricted,
+        badge: '',
+        control: { enabled: true, reason: null }
     };
 }

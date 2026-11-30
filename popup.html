@@ -2,158 +2,66 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>PaperIsHere Settings</title>
-  <style>
-    :root { --black: #000000; --white: #ffffff; --purple: #7851A9; --gray: #666666; --red: #e63946; }
-    body {
-      font-family: 'Helvetica Neue', Arial, sans-serif; background-color: var(--white);
-      color: var(--black); padding: 24px; width: 320px; margin: 0; box-sizing: border-box;
-      border: 2px solid var(--black); 
-    }
-    .header { text-align: center; margin-bottom: 16px; }
-    h1 { font-size: 28px; font-weight: 900; letter-spacing: -1px; text-transform: uppercase; margin: 0; color: var(--black); }
-    .subtitle { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 2px; color: var(--gray); margin-top: 4px; margin-bottom: 0; }
-    .light-divider { border-top: 2px solid var(--black); height: 0; margin: 0 0 20px 0; }
-    label { display: block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; color: var(--black); }
-    
-    input {
-      width: 100%; box-sizing: border-box; padding: 14px 12px; font-size: 14px; font-weight: 600;
-      font-family: 'Courier New', Courier, monospace; background-color: var(--white);
-      border: 2px solid var(--black); border-radius: 0; color: var(--black); outline: none;
-      transition: all 0.2s ease; margin-bottom: 20px;
-    }
-    input::placeholder { color: #888888; font-weight: 500; }
-    input:focus { border-color: var(--purple); box-shadow: 3px 3px 0px var(--purple); }
-    
-    .hint-link {
-      display: block; font-size: 9px; font-weight: 800; text-transform: uppercase;
-      text-decoration: none; color: var(--gray); margin-top: -16px; margin-bottom: 20px;
-      text-align: right; transition: color 0.2s;
-    }
-    .hint-link:hover { color: var(--purple); }
-    
-    .custom-select-wrapper { margin-bottom: 20px; display: flex; flex-direction: column; position: relative; user-select: none; }
-    .custom-select {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 14px 12px; font-size: 13px; font-weight: 600; font-family: 'Courier New', Courier, monospace;
-      background-color: var(--white); border: 2px solid var(--black);
-      cursor: pointer; transition: all 0.2s ease;
-    }
-    .custom-select:hover { border-color: var(--purple); box-shadow: 3px 3px 0px var(--purple); }
-    .custom-select.active { border-color: var(--purple); border-bottom: none; box-shadow: none; }
-    .custom-select-arrow { font-size: 10px; transition: transform 0.2s; }
-    .custom-select.active .custom-select-arrow { transform: rotate(180deg); }
-    
-    .custom-options {
-      background-color: var(--white); border: 2px solid var(--purple); border-top: none;
-      box-shadow: 3px 3px 0px var(--purple); display: none; margin-top: 0;
-    }
-    .custom-options.open { display: block; }
-    .custom-option {
-      padding: 12px; font-size: 12px; font-weight: 600; font-family: 'Courier New', Courier, monospace;
-      border-top: 2px solid var(--black); cursor: pointer; transition: background 0.1s, color 0.1s;
-    }
-    .custom-option:hover { background-color: var(--black); color: var(--white); }
-    .custom-option.selected { background-color: var(--purple); color: var(--white); }
-
-    .advanced-toggle { font-size: 11px; font-weight: 900; text-transform: uppercase; color: var(--black); cursor: pointer; display: flex; justify-content: space-between; align-items: center; padding: 10px 8px; border-top: 2px solid var(--black); border-bottom: 2px solid var(--black); transition: background-color 0.2s, color 0.2s; margin-bottom: 16px; }
-    .advanced-toggle:hover { background-color: var(--black); color: var(--white); }
-    #advancedOptions { display: none; padding-top: 8px; }
-    
-    button { width: 100%; padding: 14px; font-size: 14px; font-weight: 900; background-color: var(--white); color: var(--black); border: 2px solid var(--black); border-radius: 0; cursor: pointer; text-transform: uppercase; letter-spacing: 1px; box-shadow: 4px 4px 0px var(--black); transition: all 0.1s ease; margin-top: 8px; }
-    button:hover { background-color: var(--purple); color: var(--white); border-color: var(--black); box-shadow: 4px 4px 0px var(--black); }
-    button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0px var(--black); }
-    
-    .report-btn { background-color: var(--white); color: var(--red); border-color: var(--red); box-shadow: 4px 4px 0px var(--red); margin-top: 24px; }
-    .report-btn:hover { background-color: var(--red); color: var(--white); border-color: var(--black); box-shadow: 4px 4px 0px var(--black); }
-    
-    #status { font-size: 11px; font-weight: 900; text-align: center; text-transform: uppercase; height: 16px; color: var(--purple); margin-top: 14px; }
-    
-    .footer-link { text-align: center; margin-top: 20px; }
-    .footer-link a { font-size: 10px; font-weight: 900; text-transform: uppercase; text-decoration: none; color: var(--black); border-bottom: 2px solid var(--black); padding-bottom: 2px; transition: all 0.2s; }
-    .footer-link a:hover { color: var(--purple); border-color: var(--purple); }
-  </style>
+  <title>PaperIsHere</title>
+  <link rel="stylesheet" href="ui.css">
 </head>
-<body>
-  
-  <div class="header">
+<body class="popup">
+  <header class="masthead">
     <h1>PaperIsHere</h1>
-    <p class="subtitle">Configuration</p>
-  </div>
-  <div class="light-divider"></div>
-  
-  <label>Save Folder (Downloads)</label>
-  <input type="text" id="saveLocation" placeholder="Renamed Papers">
+    <p class="sub">Save and name the paper in front of you</p>
+  </header>
 
-  <label>Naming Format</label>
-  <div class="custom-select-wrapper" id="namingDropdown">
-    <div class="custom-select">
-      <span class="custom-select-trigger">YYYY-Name-snake_case</span>
-      <span class="custom-select-arrow">▼</span>
+  <section class="group" aria-labelledby="siteHeading">
+    <div class="group-head">
+      <h2 id="siteHeading">This site</h2>
+      <span class="mono" id="siteHost">—</span>
     </div>
-    <div class="custom-options">
-      <div class="custom-option" data-value="kebab">YYYY-Name-snake_case</div>
-      <div class="custom-option" data-value="pascal">YYYY-Name-PascalCase</div>
-      <div class="custom-option" data-value="date-kebab">YYYYMMDD-Name-snake_case</div>
-      <div class="custom-option" data-value="model1">Academic_YYYY_Name_Keyword</div>
-      <div class="custom-option" data-value="model2">Project_YYYYMMDD_Keyword</div>
-      <div class="custom-option" data-value="model3">Report_YYYYMMDD_Keyword</div>
-    </div>
-  </div>
-  <input type="hidden" id="namingStyle" value="kebab">
+    <label class="field-label" for="siteSelect">Behaviour on this host</label>
+    <select id="siteSelect" aria-describedby="siteState">
+      <option value="">Automatic</option>
+      <option value="on">Always show</option>
+      <option value="off">Never show</option>
+    </select>
+    <p class="state" id="siteState">Automatic</p>
+  </section>
 
-  <div class="advanced-toggle" id="toggleAdvancedBtn">
-    <span>+ Advanced Settings</span>
-  </div>
+  <section class="group" aria-labelledby="saveHeading">
+    <h2 id="saveHeading">Save</h2>
+    <label class="field-label" for="saveFolder">Save folder</label>
+    <input type="text" id="saveFolder" placeholder="Renamed Papers" aria-describedby="folderError">
+    <p class="error-slot" id="folderError" role="alert"></p>
 
-  <div id="advancedOptions">
-      <label>Floating Button</label>
-      <div class="custom-select-wrapper" id="fabEnabledDropdown">
-        <div class="custom-select">
-          <span class="custom-select-trigger">Enabled</span>
-          <span class="custom-select-arrow">▼</span>
-        </div>
-        <div class="custom-options">
-          <div class="custom-option" data-value="true">Enabled</div>
-          <div class="custom-option" data-value="false">Disabled</div>
-        </div>
-      </div>
-      <input type="hidden" id="fabEnabled" value="true">
+    <label class="field-label" for="namingStyle">Naming format</label>
+    <select id="namingStyle">
+      <option value="kebab">2015-BelenzonS-social_context_ownership</option>
+      <option value="pascal">2015-BelenzonS-SocialContextOwnership</option>
+      <option value="date-kebab">20150921-BelenzonS-social_context_ownership</option>
+      <option value="model1">2015_BelenzonS_social-context-ownership</option>
+      <option value="model2">20150921_social-context-ownership_article</option>
+      <option value="model3">20150921_social-context-ownership</option>
+    </select>
+  </section>
 
-      <label>Sci-Hub Domain</label>
-      <input type="text" id="sciHubDomain" placeholder="https://sci-hub.st">
-      <a href="https://sci-hub.pub" target="_blank" class="hint-link">Find active Sci-Hub mirrors ↗</a>
+  <section class="group" aria-labelledby="aiHeading">
+    <h2 id="aiHeading">AI naming</h2>
+    <label class="check" for="geminiOptIn">
+      <input type="checkbox" id="geminiOptIn">
+      <span>Improve the keyword block with Gemini</span>
+    </label>
+    <label class="field-label" for="apiKey">Gemini API key</label>
+    <input type="password" id="apiKey" placeholder="Paste a key from Google AI Studio" aria-describedby="aiHint keyError">
+    <p class="error-slot" id="keyError" role="alert"></p>
+    <p class="hint" id="aiHint">Sends the title and up to 2,500 characters of page text to Google Gemini. The key is kept only until Chrome closes or the extension updates, so it must be pasted again afterwards.</p>
+  </section>
 
-      <label>LibGen Domain</label>
-      <input type="text" id="libgenDomain" placeholder="https://libgen.li">
-      <a href="https://librarygenesis.net" target="_blank" class="hint-link">Find active LibGen mirrors ↗</a>
+  <footer class="footer">
+    <button type="button" class="primary" id="saveBtn">Save settings</button>
+    <p class="status" id="status" role="status"></p>
+    <a class="link" href="options.html" id="allSettings">All settings</a>
+  </footer>
 
-      <label>Anna's Archive Domain</label>
-      <input type="text" id="annasDomain" placeholder="https://annas-archive.org">
-
-      <label>Nexus Bot (Telegram)</label>
-      <input type="text" id="nexusBot" placeholder="sks7777777nexusbot">
-      
-      <label>Gemini API Key</label>
-      <input type="password" id="apiKey" placeholder="Insert Key...">
-      <span class="hint-link" style="cursor:default;">When set, page snippets are sent to Google for naming.</span>
-
-      <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-        <input type="checkbox" id="geminiOptIn" checked style="width:auto; margin-bottom:0;">
-        <span style="font-size:11px;">AI naming with Gemini</span>
-      </label>
-      <div style="height:20px;"></div>
-      
-      <button id="reportIssueBtn" class="report-btn">Report Issue / Bug</button>
-  </div>
-  
-  <button id="saveBtn">Save Settings</button>
-  <div id="status"></div>
-  
-  <div class="footer-link">
-    <a href="https://github.com/hsforhermes/PaperIsHere" target="_blank">View on GitHub</a>
-  </div>
-
+  <script src="page.js"></script>
+  <script src="settings.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
