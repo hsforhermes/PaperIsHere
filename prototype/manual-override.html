@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual override — prototype for ticket #8</title>
+<style>
+    * { box-sizing: border-box; }
+
+    body {
+        margin: 0;
+        background: #f6f6f4;
+        color: #111;
+        font: 400 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    .shell { max-width: 1080px; margin: 0 auto; padding: 32px 24px 48px; }
+
+    .kicker {
+        margin: 0 0 8px;
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        color: #5b5b5b;
+    }
+
+    h1 { margin: 0 0 12px; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; }
+
+    .lede { margin: 0 0 8px; max-width: 74ch; }
+    .lede--quiet { color: #5b5b5b; font-size: 13px; }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .quiet { color: #5b5b5b; font-size: 12px; margin: 0; }
+
+    .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: 24px;
+        align-items: start;
+        margin-top: 24px;
+    }
+
+    .main, .side { display: grid; gap: 24px; }
+
+    .card {
+        background: #fff;
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-radius: 4px;
+        padding: 16px;
+    }
+
+    .card > h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; line-height: 1.2; }
+    .card > h3 {
+        margin: 16px 0 8px;
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        color: #5b5b5b;
+    }
+
+    .card__sub { margin: 0 0 12px; font-size: 12px; color: #5b5b5b; }
+
+    .group { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    button {
+        font: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.4;
+        min-height: 36px;
+        padding: 8px 12px;
+        color: #111;
+        background: #fff;
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-radius: 4px;
+        cursor: pointer;
+    }
+
+    button:hover:not(:disabled) { background: #f6f6f4; }
+    button:focus-visible { outline: 2px solid #7851A9; outline-offset: 2px; }
+    button.is-active { border-color: #7851A9; color: #7851A9; }
+    button:disabled { color: #8a8a8a; cursor: not-allowed; }
+
+    .status { margin: 12px 0 0; min-height: 18px; font-size: 13px; color: #5b5b5b; }
+
+    .kv {
+        display: grid;
+        grid-template-columns: 180px minmax(0, 1fr);
+        gap: 12px;
+        padding: 8px 0;
+        border-top: 1px solid rgba(0, 0, 0, .12);
+        font-size: 13px;
+    }
+
+    .kv:first-child { border-top: 0; padding-top: 0; }
+    .kv__k { color: #5b5b5b; }
+    .kv__v { margin: 0; }
+
+    .note {
+        margin: 12px 0 0;
+        padding-top: 12px;
+        border-top: 1px solid rgba(0, 0, 0, .12);
+        font-size: 13px;
+        color: #5b5b5b;
+    }
+
+    .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 12px;
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-radius: 4px;
+    }
+
+    .toolbar__icon {
+        position: relative;
+        flex: 0 0 auto;
+        width: 40px;
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-radius: 4px;
+    }
+
+    .toolbar__badge {
+        position: absolute;
+        right: -8px;
+        bottom: -8px;
+        min-width: 20px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 8px;
+        background: #7851A9;
+        color: #fff;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 16px;
+        text-align: center;
+    }
+
+    .toolbar__badge--off { background: #5b5b5b; }
+    .toolbar__badge--none { display: none; }
+    .toolbar__say { margin: 0; font-size: 13px; color: #5b5b5b; }
+
+    .host-page {
+        position: relative;
+        height: 300px;
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-radius: 4px;
+        overflow: hidden;
+        background: #fff;
+    }
+
+    .host-page__label {
+        position: absolute;
+        top: 0;
+        right: 0;
+        left: 0;
+        padding: 8px 12px;
+        border-bottom: 1px solid rgba(0, 0, 0, .12);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        color: #8a8a8a;
+    }
+
+    .host-page__empty {
+        position: absolute;
+        inset: 40px 32px 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        text-align: center;
+        font-size: 13px;
+        color: #111;
+    }
+
+    .host-page__empty p { margin: 0; max-width: 40ch; }
+
+    .mock-tab {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        transform: translateY(-50%);
+        width: 44px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        background: #fff;
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-left: 0;
+        border-radius: 0 4px 4px 0;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+    }
+
+    .mock-popover {
+        position: absolute;
+        top: calc(50% - 22px);
+        left: 54px;
+        width: 280px;
+        max-height: 250px;
+        overflow: auto;
+        padding: 8px;
+        background: #fff;
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-radius: 4px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 8px 24px rgba(0, 0, 0, .12);
+    }
+
+    .mock-popover__meta {
+        padding: 4px 12px 8px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        color: #5b5b5b;
+    }
+
+    .mock-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 44px;
+        padding: 0 12px;
+        border-top: 1px solid rgba(0, 0, 0, .12);
+        font-size: 15px;
+        font-weight: 500;
+    }
+
+    .mock-row:first-of-type { border-top: 0; }
+
+    .mock-row__label { max-width: 170px; }
+
+    .mock-row__meta {
+        max-width: 110px;
+        text-align: right;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 400;
+        color: #5b5b5b;
+    }
+
+    .mock-row--unavailable .mock-row__label { font-size: 13px; font-weight: 400; color: #5b5b5b; }
+
+    .mock-popover__more { padding: 8px 12px 0; border-top: 1px solid rgba(0, 0, 0, .12); }
+
+    .popup-mock {
+        width: 280px;
+        padding: 12px;
+        background: #fff;
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-radius: 4px;
+    }
+
+    .popup-mock__label {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        color: #5b5b5b;
+    }
+
+    .popup-mock__host {
+        margin: 4px 0 8px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+    }
+
+    .popup-mock__select {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 12px;
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-radius: 4px;
+        font-size: 13px;
+    }
+
+    .popup-mock--unavailable .popup-mock__select { color: #8a8a8a; }
+    .popup-mock__say { margin-top: 8px; }
+
+    pre.store {
+        margin: 0;
+        padding: 12px;
+        background: #f6f6f4;
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-radius: 4px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        overflow: auto;
+    }
+
+    .scenario-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+
+    .scenario-about { margin: 0 0 12px; max-width: 76ch; font-size: 13px; color: #5b5b5b; }
+
+    .scenario-step {
+        display: grid;
+        grid-template-columns: 260px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+        padding: 12px 0;
+        border-top: 1px solid rgba(0, 0, 0, .12);
+    }
+
+    .scenario-step__button { width: 100%; }
+    .scenario-step__say { margin: 0; padding-top: 8px; font-size: 13px; color: #5b5b5b; }
+    .scenario-step.is-done .scenario-step__button { border-color: #7851A9; }
+
+    .walks { margin-top: 24px; }
+    .walks > h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+
+    .foot {
+        margin: 24px 0 0;
+        padding-top: 16px;
+        border-top: 1px solid rgba(0, 0, 0, .12);
+        font-size: 12px;
+        color: #5b5b5b;
+    }
+
+    @media (max-width: 900px) {
+        .layout { grid-template-columns: minmax(0, 1fr); }
+        .scenario-step { grid-template-columns: minmax(0, 1fr); }
+    }
+</style>
+</head>
+<body>
+<div class="shell">
+    <header>
+        <p class="kicker">PaperIsHere · throwaway prototype · ticket #8</p>
+        <h1>Manual override: one setting per site</h1>
+        <p class="lede">The question this demo answers: <strong>where does the force-on / force-off control live, what does it actually change, and what is remembered?</strong> Press the buttons — the decision, the three surfaces and the stored state redraw every time.</p>
+        <p class="lede lede--quiet">The sketch being driven: one setting per host with three values, held in <span class="mono">chrome.storage.local</span>; the control in the toolbar popup; the in-page popover only reports it. The override changes what the extension <em>looks at</em>, never what the page <em>grants</em>.</p>
+    </header>
+
+    <div class="layout">
+        <main class="main">
+            <section class="card">
+                <h2>Free play</h2>
+                <p class="card__sub" id="controls-host">Nothing recognised — www.some-lab.example.org</p>
+
+                <h3>The page</h3>
+                <div class="group">
+                    <button type="button" data-page="article">Recognised article</button>
+                    <button type="button" data-page="paywalled">Paywalled article</button>
+                    <button type="button" data-page="viewer">Viewer page</button>
+                    <button type="button" data-page="blank">Nothing recognised</button>
+                    <button type="button" data-page="other">Another publisher</button>
+                    <button type="button" data-page="aichat">AI chat host</button>
+                    <button type="button" data-page="chromepage">Chrome page</button>
+                </div>
+
+                <h3>This site’s setting — what the popup control writes</h3>
+                <div class="group">
+                    <button type="button" data-override="auto">Automatic</button>
+                    <button type="button" data-override="on">Always show</button>
+                    <button type="button" data-override="off">Never show</button>
+                </div>
+                <p class="status" id="controls-status" role="status"></p>
+            </section>
+
+            <section class="card">
+                <h2>What the model decides</h2>
+                <p class="card__sub">Six stages, one setting. Every line below is a rule, not a state.</p>
+                <div id="decision-list"></div>
+                <p class="note" id="decision-note"></p>
+            </section>
+
+            <section class="card">
+                <h2>The three surfaces</h2>
+                <p class="card__sub">The toolbar button is the control’s home; the in-page tab only reports the setting; the popup is where it is changed.</p>
+
+                <h3>The toolbar action</h3>
+                <div class="toolbar">
+                    <div class="toolbar__icon"><span aria-hidden="true">▦</span><span class="toolbar__badge" id="mock-badge"></span></div>
+                    <p class="toolbar__say" id="mock-badge-say"></p>
+                </div>
+
+                <h3>The in-page surface</h3>
+                <div class="host-page" id="mock-surface"></div>
+
+                <h3>The popup control</h3>
+                <div class="popup-mock" id="mock-popup"></div>
+            </section>
+        </main>
+
+        <aside class="side">
+            <section class="card">
+                <h2>What is remembered</h2>
+                <p class="card__sub">The only thing that persists. Absent host = Automatic, so a reset deletes the key instead of writing a third value.</p>
+                <pre class="store" id="store-json"></pre>
+                <p class="quiet" id="store-say"></p>
+                <p class="quiet" style="margin-top:8px">Session storage holds none of this: a trust decision about a site should outlive a browser restart.</p>
+            </section>
+        </aside>
+    </div>
+
+    <section class="card walks">
+        <h2>Guided walkthroughs</h2>
+        <p class="card__sub">Each one resets the page and the stored settings first, then walks a case that is hard to reason about on paper.</p>
+        <div class="scenario-tabs" id="scenario-tabs"></div>
+        <div id="scenario-panel"></div>
+    </section>
+
+    <p class="foot">Throwaway. Only the model at the top of the script is worth keeping: <span class="mono">overrideFor</span> / <span class="mono">setOverride</span> / <span class="mono">reduce</span> / <span class="mono">decide</span> lift into <span class="mono">content.js</span>, <span class="mono">popup.js</span> and <span class="mono">background.js</span>. Everything else here is scaffolding for clicking through.</p>
+</div>
+
+<script>
+/* ---------------- the model: pure, no DOM ---------------- */
+
+const PAGES = {
+    article: {
+        key: 'article',
+        name: 'Recognised article',
+        host: 'link.springer.com',
+        where: 'normal',
+        doi: '10.1007/s00453-018-0431-8',
+        isbn: null,
+        pdfUrl: 'https://link.springer.com/content/pdf/10.1007/s00453-018-0431-8.pdf',
+        title: 'A Note on Sorting Under Partial Information',
+        restricted: false,
+        viewer: false
+    },
+    paywalled: {
+        key: 'paywalled',
+        name: 'Paywalled article',
+        host: 'onlinelibrary.wiley.com',
+        where: 'normal',
+        doi: '10.1002/asi.24376',
+        isbn: null,
+        pdfUrl: null,
+        title: 'Measuring the Reading of Academic Papers',
+        restricted: true,
+        viewer: false
+    },
+    viewer: {
+        key: 'viewer',
+        name: 'Viewer page',
+        host: 'journals.sagepub.com',
+        where: 'normal',
+        doi: '10.1177/21582440211025622',
+        isbn: null,
+        pdfUrl: 'https://journals.sagepub.com/doi/epdf/10.1177/21582440211025622',
+        title: 'Field Notes on Peer Review',
+        restricted: false,
+        viewer: true
+    },
+    blank: {
+        key: 'blank',
+        name: 'Nothing recognised',
+        host: 'www.some-lab.example.org',
+        where: 'normal',
+        doi: null,
+        isbn: null,
+        pdfUrl: null,
+        title: 'Publications — the lab',
+        restricted: false,
+        viewer: false
+    },
+    other: {
+        key: 'other',
+        name: 'Another publisher',
+        host: 'www.tandfonline.com',
+        where: 'normal',
+        doi: '10.1080/00207543.2019.1605223',
+        isbn: null,
+        pdfUrl: 'https://www.tandfonline.com/doi/pdf/10.1080/00207543.2019.1605223',
+        title: 'Scheduling in Flexible Job Shops',
+        restricted: false,
+        viewer: false
+    },
+    aichat: {
+        key: 'aichat',
+        name: 'AI chat host',
+        host: 'chat.openai.com',
+        where: 'ai-chat',
+        doi: null,
+        isbn: null,
+        pdfUrl: null,
+        title: null,
+        restricted: false,
+        viewer: false
+    },
+    chromepage: {
+        key: 'chromepage',
+        name: 'Chrome page',
+        host: 'chrome://extensions',
+        where: 'chrome-page',
+        doi: null,
+        isbn: null,
+        pdfUrl: null,
+        title: null,
+        restricted: false,
+        viewer: false
+    }
+};
+
+function normaliseHost(host) {
+    return String(host == null ? '' : host).toLowerCase().replace(/^www\./, '');
+}
+
+/* Absent host reads as Automatic, so there are three values and no fourth. */
+function overrideFor(overrides, host) {
+    const value = overrides[normaliseHost(host)];
+    return value === 'on' || value === 'off' ? value : 'auto';
+}
+
+/* Setting Automatic deletes the key rather than storing a third value. */
+function setOverride(overrides, host, value) {
+    const key = normaliseHost(host);
+    const next = Object.assign({}, overrides);
+    if (value === 'on' || value === 'off') next[key] = value;
+    else delete next[key];
+    return next;
+}
+
+/* A floor host (IGNORED_HOSTS, a Chrome page) is not a gate: no write is allowed. */
+function canForce(page) {
+    return (page.where || 'normal') === 'normal';
+}
+
+function reduce(state, action) {
+    const page = PAGES[state.page];
+
+    if (action.type === 'open') {
+        if (!PAGES[action.page]) return state;
+        return { page: action.page, overrides: state.overrides };
+    }
+
+    if (action.type === 'override') {
+        if (!canForce(page)) return state;
+        return { page: state.page, overrides: setOverride(state.overrides, page.host, action.value) };
+    }
+
+    return state;
+}
+
+function rowsFor(page, restricted) {
+    const rows = [];
+
+    if (restricted) {
+        rows.push({ label: 'Direct Save', phrase: 'Paywalled — no direct PDF', kind: 'unavailable' });
+    } else if (page.viewer) {
+        rows.push({ label: 'Site’s PDF', phrase: 'epdf', kind: 'link' });
+        rows.push({ label: 'Direct Save', phrase: 'Viewer page — use the site’s button', kind: 'unavailable' });
+    } else if (page.pdfUrl) {
+        rows.push({ label: 'Publisher PDF', phrase: 'Direct Save', kind: 'action' });
+    } else {
+        rows.push({ label: 'Direct Save', phrase: 'No publisher PDF found', kind: 'unavailable' });
+    }
+
+    if (page.doi) rows.push({ label: 'Unpaywall', phrase: 'Open access copy', kind: 'link' });
+    else rows.push({ label: 'Unpaywall', phrase: 'No DOI found', kind: 'unavailable' });
+
+    if (page.doi || page.isbn || page.title) rows.push({ label: 'Scholar · Sci-Hub · LibGen', phrase: 'Search Links', kind: 'link' });
+    else rows.push({ label: 'Scholar · Sci-Hub · LibGen', phrase: 'No DOI or title found', kind: 'unavailable' });
+
+    return rows;
+}
+
+function metaFor(page, forcedOn) {
+    let detected;
+    if (page.doi) detected = 'DOI ' + page.doi + ' · Crossref';
+    else if (page.isbn) detected = 'ISBN ' + page.isbn;
+    else if (page.viewer) detected = 'Viewer page';
+    else detected = 'No DOI found';
+    return forcedOn ? 'Forced on · ' + detected : detected;
+}
+
+/* One setting read once per page initialisation; nothing about it lives in the page. */
+function decide(page, override) {
+    const where = page.where || 'normal';
+
+    if (where !== 'normal') {
+        return {
+            gate: 'floor',
+            read: false,
+            store: 'none',
+            tab: false,
+            rows: [],
+            directSave: 'none',
+            intercept: false,
+            badge: '',
+            control: {
+                available: false,
+                reason: where === 'ai-chat' ? 'AI chat sites are outside the extension' : 'no content script runs on a Chrome page'
+            },
+            meta: '',
+            note: where === 'ai-chat'
+                ? 'IGNORED_HOSTS is a floor, not a gate: an override cannot lift it, and nothing is written.'
+                : 'No content script runs here, so there is nothing to force.'
+        };
+    }
+
+    if (override === 'off') {
+        return {
+            gate: 'forced-off',
+            read: false,
+            store: 'none',
+            tab: false,
+            rows: [],
+            directSave: 'none',
+            intercept: false,
+            badge: 'OFF',
+            control: { available: true, reason: null },
+            meta: '',
+            note: 'Never show: no page reading, no menu, no interception, nothing stored — including the body scan that every page costs today.'
+        };
+    }
+
+    const recognised = !!(page.doi || page.isbn || page.pdfUrl);
+    const gatePassed = recognised || !!page.viewer;
+    const forcedOn = override === 'on';
+    const tab = gatePassed || forcedOn;
+    const restricted = !!page.restricted;
+
+    let store = 'none';
+    if (tab) {
+        if (page.doi || page.isbn) store = 'both';
+        else if (forcedOn) store = page.title ? 'tab' : 'none';
+        else store = 'both';
+    }
+
+    return {
+        gate: forcedOn && !gatePassed ? 'forced-on' : gatePassed ? 'gate-passed' : 'gate-failed',
+        read: true,
+        store: store,
+        tab: tab,
+        rows: tab ? rowsFor(page, restricted) : [],
+        directSave: restricted ? 'paywalled' : page.viewer ? 'viewer' : page.pdfUrl ? 'available' : 'noPdf',
+        intercept: !restricted,
+        badge: forcedOn ? 'ON' : '',
+        control: { available: true, reason: null },
+        meta: metaFor(page, forcedOn),
+        note: forcedOn && !gatePassed
+            ? 'Forced on: the gate is skipped and the tab appears with the rows this page can honour — and with the reasons it cannot.'
+            : forcedOn
+                ? 'Forced on for a page the gate already recognised: only the badge changed.'
+                : gatePassed
+                    ? 'Automatic and recognised: the setting was not needed.'
+                    : 'Automatic and unrecognised: nothing appears, and the single 1s retry gives up.'
+    };
+}
+
+/* ---------------- the page: state and dispatch ---------------- */
+
+let state = { page: 'blank', overrides: {} };
+let notice = '';
+let activeScenario = null;
+let activeStep = -1;
+
+function dispatch(action) {
+    const before = state;
+    state = reduce(state, action);
+
+    if (action.type === 'override' && state === before) {
+        const page = PAGES[state.page];
+        notice = page.where === 'ai-chat'
+            ? 'Refused — AI chat hosts are a floor, not a gate: no setting is written.'
+            : 'Refused — no content script runs on a Chrome page: nothing can be forced.';
+    } else {
+        notice = '';
+    }
+
+    render();
+}
+
+function esc(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+const WORDS = { auto: 'Automatic', on: 'Always show', off: 'Never show' };
+
+function gateWords(decision) {
+    return {
+        'gate-passed': 'Passed — the page provides the metadata',
+        'gate-failed': 'Failed — nothing recognised on the page',
+        'forced-on': 'Skipped — you forced this site on',
+        'forced-off': 'Not consulted — you forced this site off',
+        floor: 'No gate — this host is outside the extension'
+    }[decision.gate];
+}
+
+function storeWords(decision) {
+    return {
+        none: 'Nothing is stored',
+        tab: 'This tab’s record only — the shared last-article record is left alone',
+        both: 'This tab’s record and the shared last-article record'
+    }[decision.store];
+}
+
+function directSaveWords(decision) {
+    return {
+        available: 'Available — a publisher PDF was found',
+        paywalled: 'Unavailable — Paywalled, no direct PDF',
+        viewer: 'Unavailable — Viewer page, use the site’s button',
+        noPdf: 'Unavailable — No publisher PDF found',
+        none: 'Not offered — no menu on this page'
+    }[decision.directSave];
+}
+
+function interceptWords(page, decision) {
+    if (decision.gate === 'floor') return 'Never armed — no content script here';
+    if (decision.gate === 'forced-off') return 'Disarmed — you silenced this site';
+    if (page.restricted) return 'Disarmed — Restricted Access';
+    return decision.gate === 'gate-failed'
+        ? 'Armed — it never depended on the gate'
+        : 'Armed';
+}
+
+function rowHtml(row) {
+    const unavailable = row.kind === 'unavailable';
+    return '<div class="mock-row' + (unavailable ? ' mock-row--unavailable' : '') + '">' +
+        '<span class="mock-row__label">' + esc(unavailable ? row.phrase : row.label) + '</span>' +
+        '<span class="mock-row__meta">' + esc(unavailable ? row.label : row.phrase) + '</span>' +
+        '</div>';
+}
+
+function noTabReason(page, decision) {
+    if (decision.gate === 'floor') return decision.control.reason;
+    if (decision.gate === 'forced-off') return 'You set this site to Never show.';
+    return 'Nothing recognised, and this site is set to Automatic. Force it on from the toolbar popup.';
+}
+
+function renderControls(page, override, decision) {
+    const floor = !canForce(page);
+    const hostBox = document.getElementById('controls-host');
+    hostBox.textContent = page.name + ' — ' + page.host;
+
+    document.querySelectorAll('[data-page]').forEach(function (btn) {
+        btn.classList.toggle('is-active', btn.dataset.page === state.page);
+    });
+
+    document.querySelectorAll('[data-override]').forEach(function (btn) {
+        btn.classList.toggle('is-active', !floor && btn.dataset.override === override);
+        btn.disabled = floor;
+    });
+
+    document.getElementById('controls-status').textContent = notice ||
+        (floor
+            ? 'Not offered here: ' + decision.control.reason + '.'
+            : 'Setting for this host: ' + WORDS[override] + '.');
+}
+
+function renderDecision(page, override, decision) {
+    const rows = [
+        ['Setting for this host', WORDS[override]],
+        ['Gate', gateWords(decision)],
+        ['Page reading', decision.read ? 'Runs' : 'Does not run'],
+        ['Metadata', storeWords(decision)],
+        ['In-page tab', decision.tab ? 'Shown' : 'Not shown'],
+        ['Direct Save', directSaveWords(decision)],
+        ['Interception', interceptWords(page, decision)],
+        ['Toolbar badge', decision.badge ? '“' + decision.badge + '”' : 'No badge'],
+        ['Popup control', decision.control.available ? 'Automatic / Always show / Never show' : 'Unavailable — ' + decision.control.reason]
+    ];
+
+    document.getElementById('decision-list').innerHTML = rows.map(function (row) {
+        return '<div class="kv"><span class="kv__k">' + esc(row[0]) + '</span><p class="kv__v">' + esc(row[1]) + '</p></div>';
+    }).join('');
+
+    document.getElementById('decision-note').textContent = decision.note;
+}
+
+function renderSketch(page, override, decision) {
+    const badge = document.getElementById('mock-badge');
+    badge.textContent = decision.badge;
+    badge.className = 'toolbar__badge' +
+        (decision.badge === 'OFF' ? ' toolbar__badge--off' : '') +
+        (decision.badge ? '' : ' toolbar__badge--none');
+
+    document.getElementById('mock-badge-say').textContent = decision.badge === 'ON'
+        ? 'Forced on for this site: the badge says so without opening anything.'
+        : decision.badge === 'OFF'
+            ? 'Forced off for this site: the badge explains the silence.'
+            : 'Automatic: no badge, nothing to explain.';
+
+    const surface = document.getElementById('mock-surface');
+    if (!decision.tab) {
+        surface.innerHTML = '<div class="host-page__label">' + esc(page.host) + '</div>' +
+            '<div class="host-page__empty"><p>No tab on this page</p><p class="quiet">' + esc(noTabReason(page, decision)) + '</p></div>';
+    } else {
+        surface.innerHTML = '<div class="host-page__label">' + esc(page.host) + '</div>' +
+            '<div class="mock-tab" aria-hidden="true">▤</div>' +
+            '<div class="mock-popover"><div class="mock-popover__meta">' + esc(decision.meta) + '</div>' +
+            decision.rows.map(rowHtml).join('') +
+            '<p class="quiet mock-popover__more">Rows 4–8 follow the same rule.</p></div>';
+    }
+
+    const popup = document.getElementById('mock-popup');
+    if (!decision.control.available) {
+        popup.className = 'popup-mock popup-mock--unavailable';
+        popup.innerHTML = '<p class="popup-mock__label">This site</p>' +
+            '<p class="popup-mock__host">' + esc(page.host) + '</p>' +
+            '<div class="popup-mock__select"><span>' + esc(WORDS[override]) + '</span><span aria-hidden="true">▾</span></div>' +
+            '<p class="quiet popup-mock__say">Unavailable — ' + esc(decision.control.reason) + '</p>';
+        return;
+    }
+
+    popup.className = 'popup-mock';
+    popup.innerHTML = '<p class="popup-mock__label">This site</p>' +
+        '<p class="popup-mock__host">' + esc(page.host) + '</p>' +
+        '<div class="popup-mock__select"><span>' + esc(WORDS[override]) + '</span><span aria-hidden="true">▾</span></div>' +
+        '<p class="quiet popup-mock__say">A native selector, committing on change: no Save button, no dialog.</p>';
+}
+
+function renderStorage() {
+    document.getElementById('store-json').textContent = JSON.stringify({ siteOverrides: state.overrides }, null, 2);
+
+    const count = Object.keys(state.overrides).length;
+    document.getElementById('store-say').textContent = count === 0
+        ? 'Nothing is set: every site is Automatic.'
+        : count + (count === 1 ? ' site' : ' sites') + ' set by hand; every other host is Automatic.';
+}
+
+const SCENARIOS = [
+    {
+        id: 'miss',
+        title: 'Recognition misses',
+        about: 'A lab’s publication list with no DOI, no ISBN and no publisher PDF link. Today the extension reads the page, fails the gate and leaves nothing behind — the case an override exists for. Watch where the control has to live: the in-page tab is the thing that is missing, so it cannot be the control.',
+        start: { page: 'blank', overrides: {} },
+        steps: [
+            {
+                label: 'Load the page',
+                action: { type: 'open', page: 'blank' },
+                say: 'Automatic: the page is read once, the gate fails, no tab appears, nothing is stored, and the single 1s retry gives up.'
+            },
+            {
+                label: 'Set this site to Always show',
+                action: { type: 'override', value: 'on' },
+                say: 'The tab appears with what the page can honour: Search Links built from the title, Direct Save unavailable because there is no publisher PDF. The toolbar badge says ON.'
+            },
+            {
+                label: 'Open the same page again',
+                action: { type: 'open', page: 'blank' },
+                say: 'Still on. The setting is read from chrome.storage.local on every initialisation, so a reload or an SPA re-render cannot fall back to the gated result.'
+            }
+        ]
+    },
+    {
+        id: 'paywall',
+        title: 'Forced on under a paywall',
+        about: 'The interaction this ticket is really about. Forced on is a display override: it makes the extension look at a page, and it never hands back a PDF the page does not grant. Restricted Access stays suppressive, exactly as #4 scoped it.',
+        start: { page: 'paywalled', overrides: {} },
+        steps: [
+            {
+                label: 'Load the paywalled article',
+                action: { type: 'open', page: 'paywalled' },
+                say: 'Automatic: a tab is present, Direct Save is replaced by its reason in words, and interception is disarmed because Restricted Access suppresses it.'
+            },
+            {
+                label: 'Set this site to Always show',
+                action: { type: 'override', value: 'on' },
+                say: 'Only the badge changes. The tab was already there, Direct Save stays unavailable and interception stays disarmed: nothing cleared pageInfo.restricted, and no branch asks for the PDF.'
+            },
+            {
+                label: 'Set this site to Never show',
+                action: { type: 'override', value: 'off' },
+                say: 'Everything is silenced: no tab, no interception, nothing stored. Three values, not two switches — Automatic has to come back by deleting the key.'
+            }
+        ]
+    },
+    {
+        id: 'off',
+        title: 'Forced off on a page that works',
+        about: 'A page where recognition succeeds and the user does not want the extension there. Watch interception: it is armed by the page, not by the tab, so silencing the surface is not enough on its own.',
+        start: { page: 'article', overrides: {} },
+        steps: [
+            {
+                label: 'Load the article',
+                action: { type: 'open', page: 'article' },
+                say: 'Automatic: tab, Direct Save available, interception armed, no badge.'
+            },
+            {
+                label: 'Set this site to Never show',
+                action: { type: 'override', value: 'off' },
+                say: 'The tab disappears — and interception has to stand down too. It is registered on every page today without asking the gate, so Never show needs that disarm; the early return in initializeExtension alone would still download a clicked PDF.'
+            },
+            {
+                label: 'Back to Automatic',
+                action: { type: 'override', value: 'auto' },
+                say: 'The key is deleted rather than set to a third value, and the page behaves as it did before.'
+            }
+        ]
+    },
+    {
+        id: 'floor',
+        title: 'An attempt that is refused',
+        about: 'An attempt at something that should be impossible. IGNORED_HOSTS is a floor, not a gate: it is not a recognition failure an override may compensate for. Watch the refusal land in the status line instead of the store.',
+        start: { page: 'aichat', overrides: {} },
+        steps: [
+            {
+                label: 'Open an AI chat host',
+                action: { type: 'open', page: 'aichat' },
+                say: 'The popup row is present but unavailable, with the reason in words. No tab, no interception, no page reading.'
+            },
+            {
+                label: 'Try to force it on',
+                action: { type: 'override', value: 'on' },
+                say: 'Refused: nothing is written and the reason stands. A forced-on key on chat.openai.com would re-open the 10 000-character body scan on every chat page.'
+            },
+            {
+                label: 'Open a Chrome page',
+                action: { type: 'open', page: 'chromepage' },
+                say: 'A different reason for the same outcome: no content script runs there, so there is nothing to force.'
+            }
+        ]
+    },
+    {
+        id: 'hosts',
+        title: 'One decision per host',
+        about: 'A trust decision about a site should not leak to its neighbours, and it should not be lost on a page the extension only saw once. Watch the key the setting writes, and what stays Automatic next door.',
+        start: { page: 'article', overrides: {} },
+        steps: [
+            {
+                label: 'Load the Springer article',
+                action: { type: 'open', page: 'article' },
+                say: 'Automatic, and it fits: nothing has been decided about this host.'
+            },
+            {
+                label: 'Set this site to Always show',
+                action: { type: 'override', value: 'on' },
+                say: 'Written as link.springer.com: on — the exact hostname, with www. stripped, and not an eTLD+1 that would spill onto every sibling subdomain.'
+            },
+            {
+                label: 'Open the Taylor & Francis article',
+                action: { type: 'open', page: 'other' },
+                say: 'Automatic again: another host is its own decision. A quiet site next door is not forced on because a different publisher was.'
+            },
+            {
+                label: 'Go back to Springer',
+                action: { type: 'open', page: 'article' },
+                say: 'Still on: the decision was about the host, and it outlived the page.'
+            }
+        ]
+    }
+];
+
+function startScenario(id) {
+    const scenario = SCENARIOS.filter(function (s) { return s.id === id; })[0];
+    if (!scenario) return;
+    activeScenario = scenario.id;
+    activeStep = -1;
+    notice = '';
+    state = { page: scenario.start.page, overrides: Object.assign({}, scenario.start.overrides) };
+    render();
+}
+
+function runStep(scenario, index) {
+    const step = scenario.steps[index];
+    if (!step) return;
+    activeStep = index;
+    dispatch(step.action);
+}
+
+function renderScenarios() {
+    const tabs = document.getElementById('scenario-tabs');
+    tabs.innerHTML = '';
+    SCENARIOS.forEach(function (scenario) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = scenario.title;
+        if (scenario.id === activeScenario) btn.className = 'is-active';
+        btn.addEventListener('click', function () { startScenario(scenario.id); });
+        tabs.appendChild(btn);
+    });
+
+    const panel = document.getElementById('scenario-panel');
+    const scenario = SCENARIOS.filter(function (s) { return s.id === activeScenario; })[0];
+    if (!scenario) {
+        panel.innerHTML = '<p class="quiet">Pick a walkthrough. Each one resets the page and the stored settings first, so it runs the same way every time; the free-play buttons above then let you wander off the script.</p>';
+        return;
+    }
+
+    panel.innerHTML = '<p class="scenario-about">' + esc(scenario.about) + '</p>' +
+        scenario.steps.map(function (step, index) {
+            return '<div class="scenario-step' + (index <= activeStep ? ' is-done' : '') + '">' +
+                '<button type="button" class="scenario-step__button" data-step="' + index + '">' + esc(step.label) + '</button>' +
+                '<p class="scenario-step__say">' + esc(step.say) + '</p></div>';
+        }).join('');
+
+    panel.querySelectorAll('[data-step]').forEach(function (btn) {
+        btn.addEventListener('click', function () { runStep(scenario, Number(btn.dataset.step)); });
+    });
+}
+
+function render() {
+    const page = PAGES[state.page];
+    const override = overrideFor(state.overrides, page.host);
+    const decision = decide(page, override);
+    renderControls(page, override, decision);
+    renderDecision(page, override, decision);
+    renderSketch(page, override, decision);
+    renderStorage();
+    renderScenarios();
+}
+
+document.querySelectorAll('[data-page]').forEach(function (btn) {
+    btn.addEventListener('click', function () { dispatch({ type: 'open', page: btn.dataset.page }); });
+});
+
+document.querySelectorAll('[data-override]').forEach(function (btn) {
+    btn.addEventListener('click', function () { dispatch({ type: 'override', value: btn.dataset.override }); });
+});
+
+startScenario('miss');
+</script>
+</body>
+</html>
