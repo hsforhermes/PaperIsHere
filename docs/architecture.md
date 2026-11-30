@@ -113,11 +113,11 @@ Four layers plus shared storage:
 | `page.js` | `readPage` (DOI/ISBN/title/text/PDF URL/Restricted Access/flags/citation quorum/book shape) and `decide(page, override)` — the whole activation contract |
 | `save.js` | `resolvePdf` (same-origin fetch, status and content-type triage, size cap, one attempt per URL), `directSave` (Saving… → Saved/Failed → restore, blob path and worker path), `saveLabelFor` |
 | `actions.js` | `buildActions(page, settings, domains)` — the ordered row array, no DOM; `buildLibgenSearchUrl`, `buildSearchPathUrl`, domain state |
-| `content.js` | The 44px tab, the 280px popover, focus and keyboard behaviour, the capture-phase interceptor, the generation model, the `role="status"` line |
+| `content.js` | The 44×44 tile and the 340px bento panel, focus and keyboard behaviour, the capture-phase interceptor, the generation model, the `role="status"` strip |
 | `settings.js` | `validateSettings`, `normaliseMirror`, `dirtySettings` — shape only, no network, no default substitution |
 | `background.js` | Naming pipeline (Crossref, Open Library, libgen text, optional Gemini keyword block), library domains (seeds, migration, validation, 24h refresh), the download engine (`prepareDirectSave`, `triggerDirectDownload`, `onDeterminingFilename`), the badge, the ring-buffer log |
-| `popup.html/.js` | "This site" select (commits on change), save folder and naming format (format commits on change), AI naming, Save for the text fields, reserved status line, All settings link |
-| `options.html/.js` | Four library domains with per-field state and a `Use <seed>` button, the Gemini key, report issue; writes only dirty fields |
+| `popup.html/.js` | "This site" as three pressed segments (commits on change), the six naming formats as chips over one live sample (commit on change), save folder, AI naming switch, Save for the text fields, reserved status line, All settings link |
+| `options.html/.js` | Four library domains with per-field state and a `Use <seed>` button, the Gemini key, the in-page button switch, report issue; writes only dirty fields |
 
 ## 8. Message Passing / Communication Contract
 
@@ -334,33 +334,42 @@ proceedings, book, report, thesis, preprint, dataset, review).
 
 One shadow root, forced `direction: ltr`, sizes in px, no `!important`:
 
-- A 44×44 tab at the left edge's vertical centre, radius `0 4px 4px 0`, hairline plus a
-  white halo ring (the separator on a dark host, invisible on a light one).
-- A 280px popover opening rightward, top-aligned to the tab, clamped 16px from the
-  viewport's top and bottom edges, with 44px rows, 12px horizontal padding, a 15px/500
-  label over at most two lines and a 12px mono meta slot.
+- A 44×44 tile inset 10px from the left edge's vertical centre, radius 16px, hairline plus
+  one soft shadow; an accent pip while the page yields a record, and an accent border with
+  a 3px halo while the panel is open.
+- A 340px panel opening rightward 12px past the tile, clamped 16px from every viewport
+  edge, holding a header (state pill, the 15px/600 serif title over two lines, one 11px
+  mono record line), one wide accent tile for the first Save the page can honour, 76px
+  square tiles for everything else, a dashed recess tile where a Save is unavailable with
+  its reason in the meta slot, and the status strip across both columns.
 - No collision scan, no computed-style sweep, no per-scroll frame. One measurement at
   open.
-- Interaction: click/Enter/Space opens with focus on the first row; Escape closes and
-  returns focus to the tab; an outside `pointerdown` closes by subtree hit test;
-  navigation, a generation change and a hidden tab close it; Tab from the last row closes.
+- Interaction: click/Enter/Space opens with focus on the first tile; Escape closes and
+  returns focus to the tile; an outside `pointerdown` closes by subtree hit test;
+  navigation, a generation change and a hidden tab close it; Tab from the last tile closes.
   There is no auto-close timer.
 - State vocabulary: `Saving…`, `Saved · <filename>` for 3 s, `Failed — <reason>` for 8 s,
-  and an unavailable row carrying its reason while the popover is open. The host page is
+  and an unavailable tile carrying its reason while the panel is open. The host page is
   never rewritten: an intercepted link gets `data-paperishere` and a ring.
-- Accessibility: the tab is a real `<button>` with `aria-expanded`, `aria-controls` and
-  the label `PaperIsHere actions`; the popover is a non-modal `role="dialog"`, not
+- The status strip is one `role="status"` element: it lives at the tile's corner while the
+  panel is closed and is reparented into the panel's last row while it is open, so an
+  outcome is never announced twice and never hidden behind the panel.
+- Accessibility: the tile is a real `<button>` with `aria-expanded`, `aria-controls` and
+  the label `PaperIsHere actions`; the panel is a non-modal `role="dialog"`, not
   `role="menu"`; every control is native; reduced motion removes the transitions.
 
 ## 19. Settings Surfaces
 
-- **Popup** (360px, no disclosure widget): "This site" (mono host plus a native select
-  committing on change, disabled with the reason on the floor hosts), Save folder, Naming
-  format (commits on change), AI naming (checkbox plus a key field disabled while off,
-  with the consent copy), and a footer with Save settings, a reserved 16px `role="status"`
-  line and an All settings link.
-- **Options page**: the four library domains each with its state and a `Use <seed>`
-  button, the Gemini key with its hint, and Report issue as its own group.
+- **Popup** (424px, 8px gutter, sized to land under Chrome's 600px cap): "This site" (mono
+  host plus three pressed segments committing on change; on a floor host the segments give
+  way to the reason in words), the six naming formats as chips over one live mono sample
+  (commits on change), Save folder, the AI naming switch with its verdict, the key field
+  with the consent copy, and a footer with Save settings, a reserved `role="status"` line
+  and an All settings link.
+- **Options page**: a four-column board — masthead, service count, the in-page button
+  switch, the four library domains each with its state and a `Use <seed>` button, the
+  Gemini key with its hint, what is stored where, Report issue and About — over a footer
+  bar that stays put while the board scrolls.
 - **Validation is shape only** (`validateSettings`): a domain must parse and is normalised
   to its origin; the folder must be non-empty after stripping `/ \ : * ? " < > |`; the key
   must be non-empty when the checkbox is on. No silent default substitution: an invalid

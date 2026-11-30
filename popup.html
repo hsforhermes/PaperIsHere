@@ -6,59 +6,82 @@
   <link rel="stylesheet" href="ui.css">
 </head>
 <body class="popup">
-  <header class="masthead">
-    <h1>PaperIsHere</h1>
-    <p class="sub">Save and name the paper in front of you</p>
-  </header>
+  <main class="board">
+    <header class="tile mast span2">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M7 3.5h7.5L19 8v12.5H7z"></path><path d="M14.5 3.5V8H19"></path></svg>
+      </span>
+      <div class="mast-text">
+        <h1>PaperIsHere</h1>
+        <p class="mono">Save and name the paper in front of you</p>
+      </div>
+      <span class="pill"><span class="dot" id="siteDot"></span><span id="sitePill">This site</span></span>
+    </header>
 
-  <section class="group" aria-labelledby="siteHeading">
-    <div class="group-head">
-      <h2 id="siteHeading">This site</h2>
-      <span class="mono" id="siteHost">—</span>
-    </div>
-    <label class="field-label" for="siteSelect">Behaviour on this host</label>
-    <select id="siteSelect" aria-describedby="siteState">
-      <option value="">Automatic</option>
-      <option value="on">Always show</option>
-      <option value="off">Never show</option>
-    </select>
-    <p class="state" id="siteState">Automatic</p>
-  </section>
+    <section class="tile span2" aria-labelledby="siteHeading">
+      <div class="tile-head">
+        <h2 class="eyebrow" id="siteHeading">This site</h2>
+        <span class="mono" id="siteHost">—</span>
+      </div>
+      <div class="seg" id="siteSeg" role="group" aria-labelledby="siteHeading">
+        <button type="button" class="seg-btn" id="siteAuto" data-value="" aria-pressed="true" disabled>Automatic</button>
+        <button type="button" class="seg-btn" id="siteOn" data-value="on" aria-pressed="false" disabled>Always</button>
+        <button type="button" class="seg-btn" id="siteOff" data-value="off" aria-pressed="false" disabled>Never</button>
+      </div>
+      <p class="state" id="siteState"></p>
+    </section>
 
-  <section class="group" aria-labelledby="saveHeading">
-    <h2 id="saveHeading">Save</h2>
-    <label class="field-label" for="saveFolder">Save folder</label>
-    <input type="text" id="saveFolder" placeholder="Renamed Papers" aria-describedby="folderError">
-    <p class="error-slot" id="folderError" role="alert"></p>
+    <section class="tile span2" aria-labelledby="namingHeading">
+      <div class="tile-head">
+        <h2 class="eyebrow" id="namingHeading">Naming format</h2>
+        <span class="mono">6 formats</span>
+      </div>
+      <div class="chips" role="group" aria-labelledby="namingHeading">
+        <button type="button" class="chip" data-style="kebab" data-sample="2015-BelenzonS-social_context_ownership.pdf" aria-pressed="true">Standard</button>
+        <button type="button" class="chip" data-style="pascal" data-sample="2015-BelenzonS-SocialContextOwnership.pdf" aria-pressed="false">Pascal</button>
+        <button type="button" class="chip" data-style="date-kebab" data-sample="20150921-BelenzonS-social_context_ownership.pdf" aria-pressed="false">Dated</button>
+        <button type="button" class="chip" data-style="model1" data-sample="2015_BelenzonS_social-context-ownership.pdf" aria-pressed="false">Academic</button>
+        <button type="button" class="chip" data-style="model2" data-sample="20150921_social-context-ownership_article.pdf" aria-pressed="false">With type</button>
+        <button type="button" class="chip" data-style="model3" data-sample="20150921_social-context-ownership.pdf" aria-pressed="false">Year only</button>
+      </div>
+      <p class="preview" id="namingSample">2015-BelenzonS-social_context_ownership.pdf</p>
+    </section>
 
-    <label class="field-label" for="namingStyle">Naming format</label>
-    <select id="namingStyle">
-      <option value="kebab">2015-BelenzonS-social_context_ownership</option>
-      <option value="pascal">2015-BelenzonS-SocialContextOwnership</option>
-      <option value="date-kebab">20150921-BelenzonS-social_context_ownership</option>
-      <option value="model1">2015_BelenzonS_social-context-ownership</option>
-      <option value="model2">20150921_social-context-ownership_article</option>
-      <option value="model3">20150921_social-context-ownership</option>
-    </select>
-  </section>
+    <section class="tile" aria-labelledby="folderHeading">
+      <h2 class="eyebrow" id="folderHeading">Save folder</h2>
+      <input class="field" type="text" id="saveFolder" placeholder="Renamed Papers" aria-labelledby="folderHeading" aria-describedby="folderError">
+      <p class="error-slot" id="folderError" role="alert"></p>
+    </section>
 
-  <section class="group" aria-labelledby="aiHeading">
-    <h2 id="aiHeading">AI naming</h2>
-    <label class="check" for="geminiOptIn">
-      <input type="checkbox" id="geminiOptIn">
-      <span>Improve the keyword block with Gemini</span>
-    </label>
-    <label class="field-label" for="apiKey">Gemini API key</label>
-    <input type="password" id="apiKey" placeholder="Paste a key from Google AI Studio" aria-describedby="aiHint keyError">
-    <p class="error-slot" id="keyError" role="alert"></p>
-    <p class="hint" id="aiHint">Sends the title and up to 2,500 characters of page text to Google Gemini. The key is kept only until Chrome closes or the extension updates, so it must be pasted again afterwards.</p>
-  </section>
+    <section class="tile" aria-labelledby="aiHeading">
+      <div class="tile-head center">
+        <h2 class="eyebrow" id="aiHeading">AI naming</h2>
+        <label class="switch">
+          <input type="checkbox" id="geminiOptIn" aria-labelledby="aiHeading">
+          <span class="track" aria-hidden="true"></span>
+        </label>
+      </div>
+      <p class="verdict off" id="aiState">Off</p>
+    </section>
 
-  <footer class="footer">
-    <button type="button" class="primary" id="saveBtn">Save settings</button>
-    <p class="status" id="status" role="status"></p>
-    <a class="link" href="options.html" id="allSettings">All settings</a>
-  </footer>
+    <section class="tile span2" aria-labelledby="keyHeading">
+      <div class="tile-head">
+        <h2 class="eyebrow" id="keyHeading">Gemini API key</h2>
+        <span class="mono">session only</span>
+      </div>
+      <input class="field" type="password" id="apiKey" placeholder="Paste a key from Google AI Studio" aria-labelledby="keyHeading" aria-describedby="keyError">
+      <p class="error-slot" id="keyError" role="alert"></p>
+      <p class="hint">Kept until Chrome closes. AI sends the title and 2,500 characters.</p>
+    </section>
+
+    <footer class="foot">
+      <button type="button" class="btn primary" id="saveBtn">Save settings</button>
+      <div class="foot-row">
+        <a class="link" href="options.html" id="allSettings">All settings</a>
+        <p class="status" id="status" role="status"></p>
+      </div>
+    </footer>
+  </main>
 
   <script src="page.js"></script>
   <script src="settings.js"></script>

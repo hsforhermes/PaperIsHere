@@ -23,7 +23,7 @@ By leveraging the Crossref API, a Semantic AI Engine (Google Gemini), and advanc
 * **🧠 Memory Shield:** protects rich article metadata (like abstracts) from being overwritten when a text-sparse PDF viewer page of the same paper loads.
 * **🔓 Crossref, Unpaywall and Open Library:** precise metadata, legal open-access locations, and ISBN lookup so a book gets a proper name.
 * **📚 Seeded library domains:** Sci-Hub, Libgen, Anna's Archive and Z-Library ship as ordered seed lists, validated by a content marker at most once a day, and your own address always wins.
-* **🎨 Editorial UI:** one light theme, one accent, typography-led, hairline rules, a keyboard-reachable in-page menu and a popup that fits Chrome's popup cap with nothing collapsed.
+* **🎨 Bento UI:** one light theme on a warm canvas under white tiles — one accent, a serif for display, mono for data, a keyboard-reachable in-page panel and a 424px popup that fits Chrome's popup cap with nothing collapsed.
 
 ## 🛠️ Installation (Developer Mode)
 1. Download this repository as a `.zip` file and extract it.

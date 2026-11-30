@@ -5,11 +5,17 @@
 document.addEventListener('DOMContentLoaded', () => {
     const els = {
         siteHost: document.getElementById('siteHost'),
-        siteSelect: document.getElementById('siteSelect'),
+        sitePill: document.getElementById('sitePill'),
+        siteDot: document.getElementById('siteDot'),
+        siteSeg: document.getElementById('siteSeg'),
+        siteAuto: document.getElementById('siteAuto'),
+        siteOn: document.getElementById('siteOn'),
+        siteOff: document.getElementById('siteOff'),
         siteState: document.getElementById('siteState'),
         saveFolder: document.getElementById('saveFolder'),
-        namingStyle: document.getElementById('namingStyle'),
+        namingSample: document.getElementById('namingSample'),
         geminiOptIn: document.getElementById('geminiOptIn'),
+        aiState: document.getElementById('aiState'),
         apiKey: document.getElementById('apiKey'),
         folderError: document.getElementById('folderError'),
         keyError: document.getElementById('keyError'),
@@ -17,6 +23,9 @@ document.addEventListener('DOMContentLoaded', () => {
         saveBtn: document.getElementById('saveBtn'),
         allSettings: document.getElementById('allSettings')
     };
+
+    const SEGMENTS = [els.siteAuto, els.siteOn, els.siteOff];
+    const STYLE_BUTTONS = Array.from(document.querySelectorAll('.chip'));
 
     let saved = { saveFolder: 'Renamed Papers', namingStyle: 'kebab', geminiOptIn: false, geminiApiKey: '' };
     let activeHost = '';
@@ -41,6 +50,10 @@ document.addEventListener('DOMContentLoaded', () => {
         return new Promise((resolve) => {
             chrome.storage.local.set(obj, () => resolve());
         });
+    }
+
+    function stamp() {
+        return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
     function announce(text, failed) {
@@ -74,38 +87,71 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function siteWord(value) {
+        return value === 'on' ? 'Forced on' : value === 'off' ? 'Forced off' : 'Automatic';
+    }
+
+    // The pill carries the state as a word; the dot is the second signal, never the only one.
+    function paintSite(value) {
+        for (const button of SEGMENTS) {
+            button.setAttribute('aria-pressed', String((button.dataset.value || '') === (value || '')));
+        }
+        els.sitePill.textContent = siteWord(value);
+        els.siteDot.className = value === 'off' ? 'dot' : 'dot ok';
+        els.siteState.textContent = '';
+        els.siteState.classList.remove('danger');
+    }
+
+    // The floor: no control here can lift it, so the segments go and the reason takes their place.
+    function paintFloor(reason) {
+        els.siteSeg.hidden = true;
+        els.sitePill.textContent = 'Not offered';
+        els.siteDot.className = 'dot err';
+        els.siteState.textContent = reason;
+        els.siteState.classList.add('danger');
+    }
+
     async function loadSite() {
         const tab = await activeTab();
         if (!tab || !tab.url) {
             els.siteHost.textContent = '—';
-            els.siteSelect.disabled = true;
-            els.siteState.textContent = 'Not offered here: this page cannot be read';
-            els.siteState.classList.add('danger');
+            paintFloor('Not offered here: this page cannot be read');
             return;
         }
 
         let url = null;
         try { url = new URL(tab.url); } catch (e) { url = null; }
 
-        const floor = url ? floorReason({ href: tab.url, hostname: url.hostname }) : 'Not offered here: this page is outside the extension';
         activeHost = url ? normaliseHost(url.hostname) : '';
         els.siteHost.textContent = activeHost || '—';
 
+        const floor = url ? floorReason({ href: tab.url, hostname: url.hostname }) : 'Not offered here: this page is outside the extension';
         if (floor) {
-            els.siteSelect.disabled = true;
-            els.siteSelect.value = '';
-            els.siteState.textContent = floor;
-            els.siteState.classList.add('danger');
+            paintFloor(floor);
             return;
         }
 
         const stored = await get(['siteOverrides']);
         const overrides = stored.siteOverrides || {};
         const value = overrides[activeHost] === 'on' || overrides[activeHost] === 'off' ? overrides[activeHost] : '';
-        els.siteSelect.disabled = false;
-        els.siteSelect.value = value;
-        els.siteState.classList.remove('danger');
-        els.siteState.textContent = value === 'on' ? 'Forced on' : value === 'off' ? 'Forced off' : 'Automatic';
+
+        els.siteSeg.hidden = false;
+        for (const button of SEGMENTS) button.disabled = false;
+        paintSite(value);
+    }
+
+    function paintStyle(style) {
+        for (const button of STYLE_BUTTONS) {
+            const active = button.dataset.style === style;
+            button.setAttribute('aria-pressed', String(active));
+            if (active) els.namingSample.textContent = button.dataset.sample;
+        }
+    }
+
+    function paintAi(on) {
+        els.aiState.textContent = on ? 'On' : 'Off';
+        els.aiState.classList.toggle('off', !on);
+        els.apiKey.disabled = !on;
     }
 
     async function load() {
@@ -120,42 +166,49 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         els.saveFolder.value = saved.saveFolder;
-        els.namingStyle.value = saved.namingStyle;
+        paintStyle(saved.namingStyle);
         els.geminiOptIn.checked = saved.geminiOptIn;
+        paintAi(saved.geminiOptIn);
         els.apiKey.value = saved.geminiApiKey;
-        els.apiKey.disabled = !saved.geminiOptIn;
 
         await loadSite();
         updateSaveEnabled();
     }
 
     els.geminiOptIn.addEventListener('change', () => {
-        els.apiKey.disabled = !els.geminiOptIn.checked;
+        paintAi(els.geminiOptIn.checked);
         updateSaveEnabled();
     });
 
     els.saveFolder.addEventListener('input', updateSaveEnabled);
     els.apiKey.addEventListener('input', updateSaveEnabled);
 
-    // A select commits the moment it is chosen: one choice cannot be invalid.
-    els.namingStyle.addEventListener('change', async () => {
-        saved.namingStyle = els.namingStyle.value;
-        await set({ namingStyle: saved.namingStyle, settingsVersion: SETTINGS_VERSION });
-        announce(`Saved · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
-    });
-
-    els.siteSelect.addEventListener('change', async () => {
-        if (!activeHost) return;
-        const value = els.siteSelect.value;
-        chrome.runtime.sendMessage({ action: 'setSiteOverride', hostname: activeHost, value: value }, (reply) => {
-            if (chrome.runtime.lastError || !reply || !reply.success) {
-                announce('Not saved — the site override was refused', true);
-                return;
-            }
-            els.siteState.textContent = value === 'on' ? 'Forced on' : value === 'off' ? 'Forced off' : 'Automatic';
-            announce(`Saved · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+    // A choice commits the moment it is made: one format cannot be invalid.
+    for (const button of STYLE_BUTTONS) {
+        button.addEventListener('click', async () => {
+            const style = button.dataset.style;
+            if (!NAMING_STYLES.includes(style)) return;
+            saved.namingStyle = style;
+            paintStyle(style);
+            await set({ namingStyle: style, settingsVersion: SETTINGS_VERSION });
+            announce(`Saved · ${stamp()}`);
         });
-    });
+    }
+
+    for (const button of SEGMENTS) {
+        button.addEventListener('click', () => {
+            if (!activeHost) return;
+            const value = button.dataset.value || '';
+            chrome.runtime.sendMessage({ action: 'setSiteOverride', hostname: activeHost, value: value }, (reply) => {
+                if (chrome.runtime.lastError || !reply || !reply.success) {
+                    announce('Not saved — the site override was refused', true);
+                    return;
+                }
+                paintSite(value);
+                announce(`Saved · ${stamp()}`);
+            });
+        });
+    }
 
     els.saveBtn.addEventListener('click', async () => {
         const dirty = dirtyFields();
@@ -203,7 +256,7 @@ document.addEventListener('DOMContentLoaded', () => {
         els.folderError.textContent = '';
         els.keyError.textContent = '';
         updateSaveEnabled();
-        announce(`Saved · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+        announce(`Saved · ${stamp()}`);
     });
 
     els.allSettings.addEventListener('click', (event) => {

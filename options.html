@@ -6,77 +6,130 @@
   <link rel="stylesheet" href="ui.css">
 </head>
 <body class="options">
-  <header class="masthead">
-    <h1>PaperIsHere</h1>
-    <p class="sub">Library domains, the API key and the issue report</p>
-  </header>
+  <main>
+    <div class="board">
 
-  <section class="group" aria-labelledby="domainsHeading">
-    <div class="group-head">
-      <h2 id="domainsHeading">Library domains</h2>
-      <span class="mono">Search Links only</span>
+      <header class="tile mast">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M7 3.5h7.5L19 8v12.5H7z"></path><path d="M14.5 3.5V8H19"></path></svg>
+        </span>
+        <div class="mast-text">
+          <h1>PaperIsHere</h1>
+          <p class="mono">Settings · library domains, the key and the report</p>
+        </div>
+        <span class="pill"><span class="dot" id="keyDot"></span><span id="keyPill">No key</span></span>
+      </header>
+
+      <section class="tile stat" aria-labelledby="statHeading">
+        <h2 class="eyebrow" id="statHeading">Library services</h2>
+        <p class="figure">04</p>
+        <p class="note">Seeded, validated at most once a day. Your own address always wins.</p>
+      </section>
+
+      <section class="tile tool" aria-labelledby="toolHeading">
+        <div class="tile-head center">
+          <h2 class="eyebrow" id="toolHeading">In-page button</h2>
+          <label class="switch">
+            <input type="checkbox" id="fabEnabled" aria-labelledby="toolHeading">
+            <span class="track" aria-hidden="true"></span>
+          </label>
+        </div>
+        <p class="note" id="fabState">Shown wherever the page carries a readable paper.</p>
+      </section>
+
+      <section class="tile domains" aria-labelledby="domainsHeading">
+        <div class="tile-head">
+          <h2 class="eyebrow" id="domainsHeading">Library domains</h2>
+          <span class="mono">search links only</span>
+        </div>
+        <p class="note">Each service ships an ordered seed list. An address you type here is yours: it is never replaced, even when it does not answer.</p>
+
+        <div class="domain">
+          <label class="domain-label" for="sciHubDomain">Sci-Hub<span class="src" id="sciHubSource">seed</span></label>
+          <input class="field mono" type="text" id="sciHubDomain" placeholder="https://sci-hub.st" aria-describedby="sciHubState sciHubError">
+          <button type="button" class="seed" id="sciHubUseSeed" hidden>Use seed</button>
+          <p class="domain-state" id="sciHubState"></p>
+          <p class="error-slot" id="sciHubError" role="alert"></p>
+        </div>
+
+        <div class="domain">
+          <label class="domain-label" for="libgenDomain">Libgen<span class="src" id="libgenSource">seed</span></label>
+          <input class="field mono" type="text" id="libgenDomain" placeholder="https://libgen.li" aria-describedby="libgenState libgenError">
+          <button type="button" class="seed" id="libgenUseSeed" hidden>Use seed</button>
+          <p class="domain-state" id="libgenState"></p>
+          <p class="error-slot" id="libgenError" role="alert"></p>
+        </div>
+
+        <div class="domain">
+          <label class="domain-label" for="annasDomain">Anna's Archive<span class="src" id="annasSource">seed</span></label>
+          <input class="field mono" type="text" id="annasDomain" placeholder="https://annas-archive.gl" aria-describedby="annasState annasError">
+          <button type="button" class="seed" id="annasUseSeed" hidden>Use seed</button>
+          <p class="domain-state" id="annasState"></p>
+          <p class="error-slot" id="annasError" role="alert"></p>
+        </div>
+
+        <div class="domain">
+          <label class="domain-label" for="zLibraryDomain">Z-Library<span class="src" id="zLibrarySource">seed</span></label>
+          <input class="field mono" type="text" id="zLibraryDomain" placeholder="https://z-library.im" aria-describedby="zLibraryState zLibraryError">
+          <button type="button" class="seed" id="zLibraryUseSeed" hidden>Use seed</button>
+          <p class="domain-state" id="zLibraryState">Cannot be checked automatically</p>
+          <p class="error-slot" id="zLibraryError" role="alert"></p>
+        </div>
+      </section>
+
+      <section class="tile gemini" aria-labelledby="keyHeading">
+        <div class="tile-head">
+          <h2 class="eyebrow" id="keyHeading">Gemini API key</h2>
+          <span class="mono">session only</span>
+        </div>
+        <p class="note" id="apiKeyHint">Paste a free key from Google AI Studio. AI naming runs only when it is switched on in the popup, and sends the paper's title and up to 2,500 characters of page text.</p>
+        <input class="field mono" type="password" id="apiKey" placeholder="Paste a key from Google AI Studio" aria-labelledby="keyHeading" aria-describedby="apiKeyHint apiKeyError">
+        <p class="error-slot" id="apiKeyError" role="alert"></p>
+        <p class="note">Chrome forgets the key when it closes and on every extension update.</p>
+      </section>
+
+      <section class="tile privacy" aria-labelledby="privacyHeading">
+        <h2 class="eyebrow" id="privacyHeading">What is stored where</h2>
+        <ul class="facts">
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v11H4z"></path><path d="M4 7l8 6 8-6"></path></svg>
+            <span><span class="key">Local</span> · folder, naming format, site overrides, domains</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0110 0v3"></path><rect x="4" y="11" width="16" height="9" rx="2"></rect></svg>
+            <span><span class="key">Session</span> · the Gemini key only, cleared on quit</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V8"></path><path d="M8 12l4-4 4 4"></path><path d="M4 4h16"></path></svg>
+            <span><span class="key">Sent</span> · a title and 2,500 characters, only with AI naming on</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5z"></path><path d="M9 10h6M9 14h4"></path></svg>
+            <span><span class="key">Log</span> · failure style and reason, never a DOI or a title</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="tile report" aria-labelledby="reportHeading">
+        <h2 class="eyebrow" id="reportHeading">Report an issue</h2>
+        <p class="note">Opens a GitHub issue in a new tab, with the sanitised system log already in the body.</p>
+        <button type="button" class="btn" id="reportBtn">Compose the report</button>
+      </section>
+
+      <section class="tile about" aria-labelledby="aboutHeading">
+        <h2 class="eyebrow" id="aboutHeading">About</h2>
+        <p class="note">Educational and research tool. It does not bypass DRM or paywalls, and it hosts no copyrighted material.</p>
+        <p class="mono">hsforhermes/PaperIsHere</p>
+      </section>
+
     </div>
-    <p class="hint">Each service ships an ordered seed list. An address you type here is yours: it is never replaced, even when it does not answer.</p>
 
-    <div class="row-line">
-      <div>
-        <label class="field-label" for="sciHubDomain">Sci-Hub</label>
-        <input type="text" id="sciHubDomain" placeholder="https://sci-hub.st" aria-describedby="sciHubState sciHubError">
-        <p class="error-slot" id="sciHubError" role="alert"></p>
-        <p class="state" id="sciHubState"></p>
-      </div>
-      <button type="button" id="sciHubUseSeed" hidden>Use seed</button>
+    <div class="foot">
+      <button type="button" class="btn primary" id="saveBtn">Save settings</button>
+      <p class="status" id="status" role="status"></p>
+      <span class="spacer"></span>
     </div>
-
-    <div class="row-line">
-      <div>
-        <label class="field-label" for="libgenDomain">Libgen</label>
-        <input type="text" id="libgenDomain" placeholder="https://libgen.li" aria-describedby="libgenState libgenError">
-        <p class="error-slot" id="libgenError" role="alert"></p>
-        <p class="state" id="libgenState"></p>
-      </div>
-      <button type="button" id="libgenUseSeed" hidden>Use seed</button>
-    </div>
-
-    <div class="row-line">
-      <div>
-        <label class="field-label" for="annasDomain">Anna's Archive</label>
-        <input type="text" id="annasDomain" placeholder="https://annas-archive.gl" aria-describedby="annasState annasError">
-        <p class="error-slot" id="annasError" role="alert"></p>
-        <p class="state" id="annasState"></p>
-      </div>
-      <button type="button" id="annasUseSeed" hidden>Use seed</button>
-    </div>
-
-    <div class="row-line">
-      <div>
-        <label class="field-label" for="zLibraryDomain">Z-Library</label>
-        <input type="text" id="zLibraryDomain" placeholder="https://z-library.im" aria-describedby="zLibraryState zLibraryError">
-        <p class="error-slot" id="zLibraryError" role="alert"></p>
-        <p class="state" id="zLibraryState">Cannot be checked automatically</p>
-      </div>
-      <button type="button" id="zLibraryUseSeed" hidden>Use seed</button>
-    </div>
-  </section>
-
-  <section class="group" aria-labelledby="keyHeading">
-    <h2 id="keyHeading">Gemini API key</h2>
-    <label class="field-label" for="apiKey">Key</label>
-    <input type="password" id="apiKey" placeholder="Paste a key from Google AI Studio" aria-describedby="apiKeyHint apiKeyError">
-    <p class="error-slot" id="apiKeyError" role="alert"></p>
-    <p class="hint" id="apiKeyHint">AI naming runs only when it is switched on in the popup. The key lives in session storage: Chrome forgets it when it closes and on every extension update.</p>
-  </section>
-
-  <section class="group" aria-labelledby="reportHeading">
-    <h2 id="reportHeading">Report issue</h2>
-    <p class="hint">Opens a GitHub issue in a new tab. The system log records a naming failure by style and reason only — never a DOI, a title, a URL or a filename.</p>
-    <button type="button" id="reportBtn">Compose the report</button>
-  </section>
-
-  <footer class="footer">
-    <button type="button" class="primary" id="saveBtn">Save settings</button>
-    <p class="status" id="status" role="status"></p>
-  </footer>
+  </main>
 
   <script src="settings.js"></script>
   <script src="options.js"></script>

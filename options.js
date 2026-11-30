@@ -8,6 +8,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const els = {
         apiKey: document.getElementById('apiKey'),
         apiKeyError: document.getElementById('apiKeyError'),
+        keyPill: document.getElementById('keyPill'),
+        keyDot: document.getElementById('keyDot'),
+        fabEnabled: document.getElementById('fabEnabled'),
+        fabState: document.getElementById('fabState'),
         status: document.getElementById('status'),
         saveBtn: document.getElementById('saveBtn'),
         reportBtn: document.getElementById('reportBtn')
@@ -19,12 +23,14 @@ document.addEventListener('DOMContentLoaded', () => {
             input: document.getElementById(`${service}Domain`),
             error: document.getElementById(`${service}Error`),
             state: document.getElementById(`${service}State`),
+            source: document.getElementById(`${service}Source`),
             seed: document.getElementById(`${service}UseSeed`)
         };
     }
 
     let savedDomains = {};
     let savedKey = '';
+    let savedFab = true;
     let statusTimer = null;
 
     function get(keys) {
@@ -42,6 +48,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function stamp() {
+        return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
     function announce(text, failed) {
         els.status.textContent = text;
         els.status.className = `status ${failed ? 'failed' : 'saved'}`;
@@ -53,9 +63,22 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 3000);
     }
 
+    function paintKey() {
+        els.keyPill.textContent = savedKey ? 'Key in session' : 'No key';
+        els.keyDot.className = savedKey ? 'dot ok' : 'dot';
+    }
+
+    function paintFab(on) {
+        els.fabState.textContent = on
+            ? 'Shown wherever the page carries a readable paper.'
+            : 'Hidden everywhere. The toolbar popup still works.';
+    }
+
     function showState(service, entry) {
         const field = fields[service];
         if (!field) return;
+
+        field.source.textContent = entry && entry.source === 'user' ? 'yours' : 'seed';
 
         if (service === 'zLibrary') {
             field.state.textContent = 'Cannot be checked automatically';
@@ -77,17 +100,22 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        field.state.textContent = '';
+        field.state.textContent = entry && entry.validated === true ? 'Verified' : '';
         field.state.classList.remove('danger');
         field.seed.hidden = true;
     }
 
     async function load() {
-        const stored = await get(['libraryDomains']);
+        const stored = await get(['libraryDomains', 'fabEnabled']);
         const session = await getSession(['geminiApiKey']);
         savedDomains = stored.libraryDomains || {};
         savedKey = (session && session.geminiApiKey) || '';
+        savedFab = stored.fabEnabled !== false;
+
         els.apiKey.value = savedKey;
+        els.fabEnabled.checked = savedFab;
+        paintFab(savedFab);
+        paintKey();
 
         for (const service of services) {
             const entry = savedDomains[service] || null;
@@ -106,12 +134,13 @@ document.addEventListener('DOMContentLoaded', () => {
             if (fields[service].input.value.trim() !== current) dirty.domains[service] = fields[service].input.value;
         }
         if (els.apiKey.value.trim() !== savedKey) dirty.apiKey = true;
+        if (els.fabEnabled.checked !== savedFab) dirty.fabEnabled = els.fabEnabled.checked;
         return dirty;
     }
 
     function updateSaveEnabled() {
         const dirty = dirtyFields();
-        els.saveBtn.disabled = Object.keys(dirty.domains).length === 0 && !dirty.apiKey;
+        els.saveBtn.disabled = Object.keys(dirty.domains).length === 0 && !dirty.apiKey && dirty.fabEnabled === undefined;
     }
 
     for (const service of services) {
@@ -123,9 +152,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     els.apiKey.addEventListener('input', updateSaveEnabled);
 
+    els.fabEnabled.addEventListener('change', () => {
+        paintFab(els.fabEnabled.checked);
+        updateSaveEnabled();
+    });
+
     els.saveBtn.addEventListener('click', async () => {
         const dirty = dirtyFields();
-        if (Object.keys(dirty.domains).length === 0 && !dirty.apiKey) return;
+        if (Object.keys(dirty.domains).length === 0 && !dirty.apiKey && dirty.fabEnabled === undefined) return;
 
         let hasError = false;
         for (const service of services) {
@@ -163,6 +197,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const write = { settingsVersion: SETTINGS_VERSION };
         if (Object.keys(dirty.domains).length) write.libraryDomains = nextDomains;
+        if (dirty.fabEnabled !== undefined) write.fabEnabled = dirty.fabEnabled;
 
         if (dirty.apiKey) {
             const key = els.apiKey.value.trim();
@@ -181,10 +216,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         await new Promise((resolve) => chrome.storage.local.set(write, () => resolve()));
         savedDomains = nextDomains;
+        savedFab = els.fabEnabled.checked;
 
         for (const service of services) showState(service, savedDomains[service] || null);
+        paintKey();
+        paintFab(savedFab);
         updateSaveEnabled();
-        announce(`Saved · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+        announce(`Saved · ${stamp()}`);
     });
 
     els.reportBtn.addEventListener('click', () => {

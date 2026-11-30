@@ -67,119 +67,238 @@ function extractLibgenDownloadUrl() {
 const SURFACE_STYLES = `
     .root {
         position: fixed;
-        left: 0;
+        left: 10px;
         top: 50%;
         transform: translateY(-50%);
         z-index: 2147483647;
         direction: ltr;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
         -webkit-font-smoothing: antialiased;
-        color: #111;
+        color: #14120F;
         font-size: 13px;
-        line-height: 1.35;
+        line-height: 1.4;
         text-align: left;
     }
     .tab {
         all: unset;
         box-sizing: border-box;
+        position: relative;
         display: flex;
         align-items: center;
         justify-content: center;
         width: 44px;
         height: 44px;
-        background: #ffffff;
-        border: 1px solid rgba(0, 0, 0, 0.12);
-        border-left: none;
-        border-radius: 0 4px 4px 0;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 1px #ffffff;
-        color: #111;
+        background: #FFFFFF;
+        border: 1px solid rgba(20, 18, 15, 0.11);
+        border-radius: 16px;
+        box-shadow: 0 1px 2px rgba(20, 18, 15, 0.05), 0 10px 22px -14px rgba(20, 18, 15, 0.35);
+        color: #14120F;
         cursor: pointer;
-        transition: background-color 120ms ease, color 120ms ease;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
     }
-    .tab:hover { background: #f6f6f4; }
+    .tab:hover { background: #F4F2ED; }
     .tab:focus-visible { outline: 2px solid #7851A9; outline-offset: 2px; }
-    .tab[aria-expanded="true"] { color: #7851A9; }
-    .tab svg { display: block; width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .tab[aria-expanded="true"] {
+        color: #7851A9;
+        border-color: #7851A9;
+        box-shadow: 0 1px 2px rgba(20, 18, 15, 0.06), 0 0 0 3px rgba(120, 81, 169, 0.14);
+    }
+    .tab svg { display: block; width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .tab[data-ready="true"]::after {
+        content: "";
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: #7851A9;
+        box-shadow: 0 0 0 2px #FFFFFF;
+    }
     .popover {
         position: absolute;
-        left: 52px;
+        left: 56px;
         top: 0;
-        width: 280px;
-        background: #ffffff;
-        border: 1px solid rgba(0, 0, 0, 0.12);
-        border-radius: 4px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.04);
-        padding: 4px;
+        width: 340px;
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 9px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+        background: #F1EFEA;
+        border: 1px solid rgba(20, 18, 15, 0.11);
+        border-radius: 20px;
+        box-shadow: 0 2px 4px rgba(20, 18, 15, 0.08), 0 26px 48px -22px rgba(20, 18, 15, 0.55);
         opacity: 0;
         visibility: hidden;
         transition: opacity 160ms ease, transform 160ms ease;
         transform: translateY(-4px);
     }
     .popover[data-open="true"] { opacity: 1; visibility: visible; transform: translateY(0); }
-    .row {
-        all: unset;
-        box-sizing: border-box;
+    .head {
+        grid-column: span 2;
         display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-        min-height: 44px;
-        padding: 4px 12px;
-        border-radius: 4px;
-        cursor: pointer;
-        color: #111;
-        transition: background-color 120ms ease;
+        flex-direction: column;
+        gap: 5px;
+        min-width: 0;
+        padding: 4px 4px 2px;
     }
-    .row:hover { background: #f6f6f4; }
-    .row:focus-visible { outline: 2px solid #7851A9; outline-offset: -2px; }
-    .row[data-state="unavailable"] { cursor: default; color: #8a8a8a; }
-    .row[data-state="unavailable"]:hover { background: transparent; }
-    .row-icon { flex: 0 0 auto; display: flex; align-items: center; color: #5b5b5b; }
-    .row[data-kind="save"] .row-icon { color: #7851A9; }
-    .row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .row-label {
-        font-size: 15px;
+    .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        align-self: flex-start;
+        max-width: 100%;
+        padding: 3px 9px 3px 7px;
+        font-size: 11px;
         font-weight: 500;
+        color: #5C5952;
+        background: #FFFFFF;
+        border: 1px solid rgba(20, 18, 15, 0.11);
+        border-radius: 999px;
+    }
+    .pill span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 999px; background: #8E8A81; }
+    .dot.accent { background: #7851A9; }
+    .dot.ok { background: #1F6F3F; }
+    .dot.err { background: #B3261E; }
+    .title {
+        margin: 0;
+        font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.25;
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
     }
-    .row-meta {
+    .record {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 12px;
-        color: #5b5b5b;
+        font-size: 11px;
+        color: #5C5952;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
-    .row[data-state="unavailable"] .row-meta { color: #8a8a8a; }
-    .status {
-        position: absolute;
-        left: 52px;
-        top: 52px;
-        max-width: 280px;
-        font-size: 12px;
-        color: #5b5b5b;
-        background: #ffffff;
-        border: 1px solid rgba(0, 0, 0, 0.12);
-        border-radius: 4px;
-        padding: 4px 8px;
+    .tile {
+        all: unset;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        min-width: 0;
+        min-height: 76px;
+        padding: 10px;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-size: 13px;
+        line-height: 1.25;
+        text-align: left;
+        color: #14120F;
+        background: #FFFFFF;
+        border: 1px solid rgba(20, 18, 15, 0.11);
+        border-radius: 11px;
+        box-shadow: 0 1px 2px rgba(20, 18, 15, 0.04);
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .tile:hover { background: #FBFAF7; border-color: rgba(20, 18, 15, 0.22); }
+    .tile:focus-visible { outline: 2px solid #7851A9; outline-offset: 2px; }
+    .tile.primary {
+        grid-column: span 2;
+        min-height: 82px;
+        color: #FFFFFF;
+        background: #7851A9;
+        border-color: #7851A9;
+        box-shadow: 0 10px 20px -14px rgba(120, 81, 169, 0.9);
+    }
+    .tile.primary:hover { background: #6A4797; border-color: #6A4797; }
+    .tile.accent-line { grid-column: span 2; color: #7851A9; border-color: rgba(120, 81, 169, 0.45); }
+    .tile.unavailable {
+        grid-column: span 2;
+        color: #5C5952;
+        background: #F4F2ED;
+        border-style: dashed;
+        box-shadow: none;
+        cursor: default;
+    }
+    .tile.unavailable:hover { background: #F4F2ED; border-color: rgba(20, 18, 15, 0.11); }
+    .tile-icon { display: flex; color: #5C5952; }
+    .tile-icon svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .tile-label {
+        min-width: 0;
+        max-width: 100%;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.2;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+    .tile-meta {
+        min-width: 0;
+        max-width: 100%;
+        margin-top: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        line-height: 1.3;
+        color: #5C5952;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .tile.primary .tile-icon, .tile.primary .tile-label { color: #FFFFFF; }
+    .tile.primary .tile-label { font-size: 15px; }
+    .tile.primary .tile-meta { color: rgba(255, 255, 255, 0.92); }
+    .tile.accent-line .tile-icon { color: #7851A9; }
+    .tile.unavailable .tile-icon, .tile.unavailable .tile-meta { color: #5C5952; }
+    .status {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 30px;
+        padding: 0 9px;
+        font-size: 11px;
+        color: #5C5952;
+        background: #FFFFFF;
+        border: 1px solid rgba(20, 18, 15, 0.11);
+        border-radius: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .popover .status { grid-column: span 2; }
+    .root > .status {
+        position: absolute;
+        left: 56px;
+        top: 50px;
+        max-width: 340px;
+        box-shadow: 0 10px 22px -14px rgba(20, 18, 15, 0.35);
     }
     .status[data-state="none"] { display: none; }
-    .status[data-state="saved"] { color: #1f6f3f; }
-    .status[data-state="failed"] { color: #b3261e; }
+    .status[data-state="saved"] { color: #1F6F3F; }
+    .status[data-state="failed"] { color: #B3261E; }
     @media (prefers-reduced-motion: reduce) {
-        .tab, .popover, .row { transition: none; }
+        .tab, .popover, .tile { transition: none; }
     }
 `;
 
-const TAB_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>`;
-const SAVE_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v10"></path><path d="M8 11l4 4 4-4"></path><path d="M5 20h14"></path></svg>`;
-const LINK_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 4h6v6"></path><path d="M20 4l-9 9"></path><path d="M10 5H5v14h14v-5"></path></svg>`;
+const TAB_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8L18 7.5v13H6z"></path><path d="M14 3.5v4h4"></path></svg>`;
+const SAVE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10"></path><path d="M8 11l4 4 4-4"></path><path d="M5 20h14"></path></svg>`;
+const LINK_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"></path><path d="M20 4l-9 9"></path><path d="M10 5H5v14h14v-5"></path></svg>`;
+
+// A tile is 145px wide: the row label stays the accessible name, the tile carries the short one.
+const TILE_LABELS = {
+    scholar: 'Scholar',
+    sciHub: 'Sci-Hub',
+    nexus: 'Nexus',
+    libgen: 'Libgen',
+    annas: "Anna's Archive",
+    zLibrary: 'Z-Library'
+};
 
 const Surface = {
     host: null,
@@ -188,6 +307,8 @@ const Surface = {
     tab: null,
     popover: null,
     status: null,
+    statusDot: null,
+    statusText: null,
     rows: [],
     isOpen: false,
 
@@ -225,6 +346,13 @@ const Surface = {
         status.className = 'status';
         status.setAttribute('role', 'status');
         status.dataset.state = 'none';
+        const statusDot = document.createElement('span');
+        statusDot.className = 'dot';
+        statusDot.setAttribute('aria-hidden', 'true');
+        const statusText = document.createElement('span');
+        statusText.className = 'status-text';
+        status.appendChild(statusDot);
+        status.appendChild(statusText);
 
         root.appendChild(popover);
         root.appendChild(tab);
@@ -238,6 +366,8 @@ const Surface = {
         this.tab = tab;
         this.popover = popover;
         this.status = status;
+        this.statusDot = statusDot;
+        this.statusText = statusText;
 
         tab.addEventListener('click', (event) => {
             event.stopPropagation();
@@ -261,6 +391,8 @@ const Surface = {
         this.tab = null;
         this.popover = null;
         this.status = null;
+        this.statusDot = null;
+        this.statusText = null;
         this.rows = [];
         this.isOpen = false;
     },
@@ -271,57 +403,146 @@ const Surface = {
     },
 
     setStatus(state, text) {
-        if (!this.status) return;
+        if (!this.status || !this.statusText) return;
         if (!text) {
             this.status.dataset.state = 'none';
-            this.status.textContent = '';
+            this.statusText.textContent = '';
+            this.statusDot.className = 'dot';
             return;
         }
-        this.status.dataset.state = state === 'failed' ? 'failed' : state === 'saved' ? 'saved' : 'idle';
-        this.status.textContent = text;
+        const settled = state === 'failed' ? 'failed' : state === 'saved' ? 'saved' : 'idle';
+        this.status.dataset.state = settled;
+        this.statusDot.className = settled === 'saved' ? 'dot ok' : settled === 'failed' ? 'dot err' : 'dot';
+        this.statusText.textContent = text;
+    },
+
+    // What the page says it is, as a word, before any number of rows.
+    recordKind() {
+        if (pageInfo.restricted) return 'Restricted access';
+        if (pageInfo.sciHub) return 'Sci-Hub record';
+        if (pageInfo.book) return 'Book detected';
+        if (pageInfo.viewer) return 'PDF viewer';
+        return 'Article detected';
+    },
+
+    recordLine() {
+        const kind = pageInfo.book ? 'Book' : pageInfo.viewer ? 'PDF viewer' : 'Article';
+        const id = pageInfo.doi || pageInfo.isbn || '';
+        return id ? `${kind} · ${id}` : `${kind} · ${normaliseHost(window.location.hostname)}`;
+    },
+
+    tileLabel(row) {
+        if (row.kind === 'save') return row.state === 'unavailable' ? 'Save PDF unavailable' : 'Save PDF';
+        return TILE_LABELS[row.id] || row.label;
+    },
+
+    tileMeta(row) {
+        if (row.state === 'unavailable') return row.reason || '';
+        if (row.kind === 'save') {
+            if (row.id === 'unpaywall') return 'Open access';
+            if (row.id === 'libgenSave') return 'Libgen';
+            if (row.id === 'sciHub') return 'Sci-Hub';
+            return `Direct · ${normaliseHost(window.location.hostname)}`;
+        }
+        try {
+            return new URL(row.url).hostname.replace(/^www\./, '');
+        } catch (e) {
+            return '';
+        }
     },
 
     render(rows) {
         if (!this.popover) return;
+        const status = this.status;
         this.popover.textContent = '';
         this.rows = rows;
 
+        // One header for the generation: the page's word, then the record it points at.
+        const head = document.createElement('div');
+        head.className = 'head';
+
+        const pill = document.createElement('span');
+        pill.className = 'pill';
+        const pillDot = document.createElement('span');
+        pillDot.className = pageInfo.restricted ? 'dot err' : 'dot accent';
+        pillDot.setAttribute('aria-hidden', 'true');
+        const pillWord = document.createElement('span');
+        pillWord.textContent = this.recordKind();
+        pill.appendChild(pillDot);
+        pill.appendChild(pillWord);
+        head.appendChild(pill);
+
+        if (pageInfo.title) {
+            const title = document.createElement('p');
+            title.className = 'title';
+            title.textContent = pageInfo.title;
+            head.appendChild(title);
+        }
+
+        const record = document.createElement('span');
+        record.className = 'record';
+        record.textContent = this.recordLine();
+        head.appendChild(record);
+        this.popover.appendChild(head);
+
+        let primaryTaken = false;
+
         for (const row of rows) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'row';
-            button.dataset.kind = row.kind;
-            button.dataset.state = row.state;
-            button.dataset.action = row.id;
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            tile.className = 'tile';
+            tile.dataset.kind = row.kind;
+            tile.dataset.state = row.state;
+            tile.dataset.action = row.id;
+
+            if (row.kind === 'save') {
+                if (row.state === 'unavailable') tile.classList.add('unavailable');
+                else if (!primaryTaken) { tile.classList.add('primary'); primaryTaken = true; }
+                else tile.classList.add('accent-line');
+            }
+
+            const label = this.tileLabel(row);
+            const meta = this.tileMeta(row);
+            const name = row.kind === 'save' && row.state === 'unavailable'
+                ? `${label} — ${row.reason || row.label}`
+                : row.label;
+            tile.setAttribute('aria-label', name);
+            if (label !== row.label) tile.title = row.label;
+
             if (row.state === 'unavailable') {
-                button.disabled = true;
-                button.setAttribute('aria-disabled', 'true');
+                tile.disabled = true;
+                tile.setAttribute('aria-disabled', 'true');
             } else {
-                button.addEventListener('click', () => this.activate(row, button));
+                tile.addEventListener('click', () => this.activate(row, tile));
             }
 
             const icon = document.createElement('span');
-            icon.className = 'row-icon';
+            icon.className = 'tile-icon';
             icon.innerHTML = row.kind === 'save' ? SAVE_ICON : LINK_ICON;
 
-            const text = document.createElement('span');
-            text.className = 'row-text';
-            const label = document.createElement('span');
-            label.className = 'row-label';
-            label.textContent = row.label;
-            text.appendChild(label);
+            const labelEl = document.createElement('span');
+            labelEl.className = 'tile-label';
+            labelEl.textContent = label;
 
-            if (row.meta) {
+            tile.appendChild(icon);
+            tile.appendChild(labelEl);
+
+            if (meta) {
                 const metaEl = document.createElement('span');
-                metaEl.className = 'row-meta';
-                metaEl.textContent = row.meta;
-                text.appendChild(metaEl);
+                metaEl.className = 'tile-meta';
+                metaEl.textContent = meta;
+                tile.appendChild(metaEl);
             }
 
-            button.appendChild(icon);
-            button.appendChild(text);
-            this.popover.appendChild(button);
+            this.popover.appendChild(tile);
         }
+
+        // The strip belongs to the panel while it is open, and to the tab's corner while it is not.
+        if (status) {
+            const target = this.isOpen ? this.popover : this.root;
+            if (target) target.appendChild(status);
+        }
+        if (this.tab) this.tab.dataset.ready = rows.length ? 'true' : 'false';
     },
 
     activate(row, button) {
@@ -343,6 +564,8 @@ const Surface = {
     open() {
         if (!this.popover || !this.tab) return;
         this.isOpen = true;
+        // The strip moves into the panel, so one live region follows the surface it speaks for.
+        if (this.status && this.status.parentNode !== this.popover) this.popover.appendChild(this.status);
         this.popover.dataset.open = 'true';
         this.tab.setAttribute('aria-expanded', 'true');
         this.clampToViewport();
@@ -357,18 +580,25 @@ const Surface = {
     clampToViewport() {
         if (!this.popover) return;
         this.popover.style.top = '0px';
-        const rect = this.popover.getBoundingClientRect();
+        this.popover.style.left = '';
         const margin = 16;
+        const rect = this.popover.getBoundingClientRect();
         let offset = 0;
         if (rect.bottom > window.innerHeight - margin) offset = window.innerHeight - margin - rect.bottom;
         if (rect.top + offset < margin) offset = margin - rect.top;
         this.popover.style.top = `${Math.round(offset)}px`;
+
+        // A narrow viewport gets the panel shifted left rather than pushed off the right edge.
+        if (rect.right > window.innerWidth - margin) {
+            this.popover.style.left = `${Math.round(Math.min(0, window.innerWidth - margin - rect.right))}px`;
+        }
     },
 
     close(returnFocus) {
         if (!this.isOpen) return;
         this.isOpen = false;
         if (this.popover) this.popover.dataset.open = 'false';
+        if (this.status && this.root && this.status.parentNode !== this.root) this.root.appendChild(this.status);
         if (this.tab) {
             this.tab.setAttribute('aria-expanded', 'false');
             if (returnFocus) this.tab.focus();

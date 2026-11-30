@@ -49,3 +49,7 @@ values inline for the shadow root, because a shadow root cannot inherit a page s
 `scripts/check.js` forbids the four idioms that would bring the removed design back: a
 removed focus ring without a replacement, `!important` in a shadow or popup style block,
 `role="menu"`, and a click handler on an element that is not a native control.
+
+The geometry recorded here — radius 4px, the 280px popover, the 44px row list, the 360px
+popup — is superseded by [ADR-0013](0013-bento-surfaces.md). The theme, the ink ramp, the
+one accent, the state vocabulary and the accessibility contract stand.
