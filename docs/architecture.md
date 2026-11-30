@@ -70,9 +70,9 @@ PaperIsHere/
 ├── icon.png             # Unreferenced full-size copy
 ├── README.md            # Features, legal disclaimer, install/config instructions
 ├── LICENSE.txt          # MIT License
-├── CONTEXT.md           # Domain vocabulary (see the glossary entries there)
+├── GLOSSARY.md          # Domain vocabulary (see the glossary entries there)
 ├── docs/architecture.md # This document
-├── docs/adr/            # Decision records 0001–0006
+├── docs/adr/            # Decision records 0001–0009
 ├── docs/agents/         # Issue-tracker, triage-label and domain-doc conventions
 └── tests/               # node --test: naming.test.js (naming/shield), page.test.js (page reading), save.test.js (Direct Save)
 ```
