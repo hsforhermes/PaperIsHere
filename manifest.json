@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PaperIsHere",
-  "version": "2.5.0",
+  "version": "3.0.0",
   "description": "Editorial, typography-led academic tool: saves the PDF the page can produce, and renames downloads via Crossref/Gemini.",
   "permissions": [
     "downloads",
